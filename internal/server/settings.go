@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"ps4fileserver/internal/config"
+	"kst-tools/internal/config"
 )
 
 func (s *Server) handleConfig(w http.ResponseWriter, r *http.Request) {

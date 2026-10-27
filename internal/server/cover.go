@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"sync"
 
-	"ps4fileserver/internal/installer"
+	"kst-tools/internal/installer"
 )
 
 const (

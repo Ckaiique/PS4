@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"ps4fileserver/internal/config"
-	"ps4fileserver/internal/testpkg"
+	"kst-tools/internal/config"
+	"kst-tools/internal/testpkg"
 )
 
 func TestParseCoverDim(t *testing.T) {

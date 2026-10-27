@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"ps4fileserver/internal/config"
-	"ps4fileserver/internal/installer"
-	"ps4fileserver/internal/testpkg"
-	"ps4fileserver/web"
+	"kst-tools/internal/config"
+	"kst-tools/internal/installer"
+	"kst-tools/internal/testpkg"
+	"kst-tools/web"
 )
 
 // newTestServer cria um Server isolado: config.json numa pasta temporaria,

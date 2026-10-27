@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.bin binary
+
+# Site do exploit: guardar byte a byte (payloads .bin, .js7 etc.)
+exploit/** -text

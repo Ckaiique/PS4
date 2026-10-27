@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"ps4fileserver/internal/config"
+	"kst-tools/internal/config"
 )
 
 const pageCSS = `<style>

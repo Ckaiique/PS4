@@ -12,8 +12,8 @@ if (-not $SemTeste) {
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }
 
-go build -o bin/ps4fileserver.exe ./cmd/ps4fileserver
+go build -o bin/kst-tools.exe ./cmd/kst-tools
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 go build -o bin/installer-smoke.exe ./cmd/installer-smoke
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
-Write-Host "ok: bin\ps4fileserver.exe e bin\installer-smoke.exe"
+Write-Host "ok: bin\kst-tools.exe e bin\installer-smoke.exe"

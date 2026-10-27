@@ -1,3 +1,3 @@
-module ps4fileserver
+module kst-tools
 
 go 1.26.5

@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"ps4fileserver/internal/installer"
+	"kst-tools/internal/installer"
 )
 
 // gameEntry e o que o app PS4 recebe por item da lista.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"ps4fileserver/internal/installer"
+	"kst-tools/internal/installer"
 )
 
 func fake(t *testing.T, err error) *installer.Config {

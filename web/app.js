@@ -1,4 +1,4 @@
-// Interface da KST Loja no PC. Fala com o servidor por:
+// Interface do KST Tools no PC (a loja). Fala com o servidor por:
 //   GET  /api/games      lista de PKGs (nome, tamanho, categoria, capa)
 //   POST /api/install    {"id"} -> manda o PS4 instalar
 //   GET  /api/transfers  downloads que o PS4 esta fazendo (progresso)
@@ -317,6 +317,13 @@ function openSettings() {
   hint.replaceChildren();
   if (s.server_url) {
     hint.append('O PS4 baixa os jogos de ', h('b', { text: s.server_url }), '.');
+  }
+  const host = $('cfgHost');
+  host.replaceChildren();
+  if (s.host_url) {
+    host.append('Jailbreak: no navegador do PS4, abra ', h('b', { text: s.host_url }), '.');
+  } else if (s.configured !== undefined) {
+    host.append('Host do exploit desligado (porta 80 ocupada ou pasta exploit/ ausente; veja o log).');
   }
   setMsg('');
   $('settings').showModal();

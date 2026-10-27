@@ -2,9 +2,9 @@ package server
 
 import (
 	"encoding/json"
+	"kst-tools/internal/config"
 	"net/http"
 	"net/http/httptest"
-	"ps4fileserver/internal/config"
 	"testing"
 	"time"
 )

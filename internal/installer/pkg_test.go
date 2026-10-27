@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"ps4fileserver/internal/testpkg"
+	"kst-tools/internal/testpkg"
 )
 
 func writeTemp(t *testing.T, name string, data []byte) string {

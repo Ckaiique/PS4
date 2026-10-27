@@ -2,11 +2,11 @@ package server
 
 import (
 	"io/fs"
+	"kst-tools/internal/config"
+	"kst-tools/web"
 	"net/http"
 	"os"
 	"path/filepath"
-	"ps4fileserver/internal/config"
-	"ps4fileserver/web"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,7 +20,7 @@ func TestHandleRootServeAInterface(t *testing.T) {
 	if ct := w.Header().Get("Content-Type"); ct != "text/html; charset=utf-8" {
 		t.Errorf("Content-Type = %q", ct)
 	}
-	expectBody(t, w, "<title>KST Loja</title>", "/_ui/app.css", "/_ui/app.js")
+	expectBody(t, w, "<title>KST Tools</title>", "/_ui/app.css", "/_ui/app.js")
 
 	// Fora da raiz continua sendo arquivo/pasta.
 	expectStatus(t, do(s.handleRoot, "GET", "/nao-existe.pkg", ""), 404)

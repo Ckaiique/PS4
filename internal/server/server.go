@@ -26,14 +26,15 @@ import (
 	"sync"
 	"time"
 
-	"ps4fileserver/internal/config"
-	"ps4fileserver/internal/installer"
+	"kst-tools/internal/config"
+	"kst-tools/internal/installer"
 )
 
 type Server struct {
-	cfg  *config.Store
-	port int   // porta deste servidor, para montar as URLs que o PS4 baixa
-	web  fs.FS // index.html, app.css, app.js
+	cfg      *config.Store
+	port     int   // porta deste servidor, para montar as URLs que o PS4 baixa
+	hostPort int   // porta do host do exploit (0 = desligado); so informativo
+	web      fs.FS // index.html, app.css, app.js
 
 	// Dependencias externas; os testes trocam.
 	install      func(installer.Config) error
@@ -63,6 +64,10 @@ func New(cfg *config.Store, port int, web fs.FS) *Server {
 	s.xfers.now = func() time.Time { return s.now() }
 	return s
 }
+
+// SetHostPort informa que o host do exploit esta rodando nessa porta, para a
+// interface mostrar o endereco.
+func (s *Server) SetHostPort(port int) { s.hostPort = port }
 
 // Handler devolve todas as rotas, ja com o registro de contato do PS4.
 func (s *Server) Handler() http.Handler {

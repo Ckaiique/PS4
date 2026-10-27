@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"ps4fileserver/internal/config"
-	"ps4fileserver/internal/installer"
+	"kst-tools/internal/config"
+	"kst-tools/internal/installer"
 )
 
 // httpError e um erro que ja sabe o status HTTP da resposta.

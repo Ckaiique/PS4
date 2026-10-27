@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"kst-tools/internal/config"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"ps4fileserver/internal/config"
 	"strconv"
 	"strings"
 	"testing"
@@ -385,7 +385,7 @@ func TestNewMuxRotas(t *testing.T) {
 		{"GET", "/api/cover?path=j.pkg&w=16&h=16", "", 200, ""},
 		{"POST", "/api/install", `{"id":"j.pkg"}`, 200, `"ok":true`},
 		{"GET", "/j.pkg", "", 200, ""},
-		{"GET", "/", "", 200, "<title>KST Loja</title>"},
+		{"GET", "/", "", 200, "<title>KST Tools</title>"},
 		{"GET", "/_ui/app.js", "", 200, "/api/games"},
 		{"GET", "/_ui/app.css", "", 200, "--accent"},
 		{"GET", "/_arquivos", "", 200, "j.pkg"},

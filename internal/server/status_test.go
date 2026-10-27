@@ -2,10 +2,10 @@ package server
 
 import (
 	"encoding/json"
+	"kst-tools/internal/config"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"ps4fileserver/internal/config"
 	"strconv"
 	"strings"
 	"testing"
@@ -59,6 +59,22 @@ func TestWithSeenEStatus(t *testing.T) {
 	clk.advance(42 * time.Second)
 	if got := status(t, s).PS4SeenAgo; got != 42 {
 		t.Errorf("ps4_seen_ago = %v, esperado 42", got)
+	}
+}
+
+func TestStatusHostURL(t *testing.T) {
+	s := newTestServer(t)
+	s.setCfg(t, config.Config{PS4IP: "127.0.0.1"})
+	if got := status(t, s).HostURL; got != "" {
+		t.Errorf("host desligado deveria vir vazio; veio %q", got)
+	}
+	s.SetHostPort(80)
+	if got := status(t, s).HostURL; got != "http://127.0.0.1/" {
+		t.Errorf("porta 80: %q", got)
+	}
+	s.SetHostPort(8081)
+	if got := status(t, s).HostURL; got != "http://127.0.0.1:8081/" {
+		t.Errorf("porta 8081: %q", got)
 	}
 }
 

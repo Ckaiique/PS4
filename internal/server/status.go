@@ -31,6 +31,7 @@ type statusResp struct {
 	RPIPort    int     `json:"rpi_port"`     // so para a tela de config nao perder o valor ao salvar
 	PS4SeenAgo float64 `json:"ps4_seen_ago"` // segundos; -1 se nunca
 	ServerURL  string  `json:"server_url"`   // como o PS4 enxerga este servidor
+	HostURL    string  `json:"host_url"`     // host do exploit para o navegador do PS4; "" se desligado
 }
 
 func (s *Server) handleAPIStatus(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +51,12 @@ func (s *Server) handleAPIStatus(w http.ResponseWriter, r *http.Request) {
 		ip = ips[0]
 	}
 	st.ServerURL = fmt.Sprintf("http://%s:%d", ip, s.port)
+	switch {
+	case s.hostPort == 80:
+		st.HostURL = fmt.Sprintf("http://%s/", ip)
+	case s.hostPort > 0:
+		st.HostURL = fmt.Sprintf("http://%s:%d/", ip, s.hostPort)
+	}
 	writeJSON(w, http.StatusOK, st)
 }
 
