@@ -20,7 +20,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"ps4fileserver/installer"
+	"ps4fileserver/internal/installer"
 )
 
 // install e o installer.Install; os testes trocam por um falso.

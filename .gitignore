@@ -1,9 +1,9 @@
-# Binarios gerados por go build
+# Executaveis e config local (pasta, IP do PS4) ficam em bin/
+bin/
 *.exe
 *.exe~
-
-# Configuracao local de cada maquina (pasta, IP do PS4)
 config.json
 
 # Saida de cobertura dos testes
 coverage.out
+c.out

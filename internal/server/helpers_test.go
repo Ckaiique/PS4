@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"image/color"
@@ -8,42 +8,54 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
-	"ps4fileserver/installer"
+	"ps4fileserver/internal/config"
+	"ps4fileserver/internal/installer"
 	"ps4fileserver/internal/testpkg"
+	"ps4fileserver/web"
 )
 
-// setCfg troca a config global durante o teste e restaura no fim. O
-// config.json vai para uma pasta temporaria.
-func setCfg(t *testing.T, c config) {
+// newTestServer cria um Server isolado: config.json numa pasta temporaria,
+// porta 8080 e a interface embutida de verdade. Sem estado compartilhado
+// entre testes.
+func newTestServer(t *testing.T) *Server {
 	t.Helper()
-	cfgMu.Lock()
-	old, oldPath, oldPort := cfg, cfgPath, serverPort
-	cfg = c
-	cfgPath = filepath.Join(t.TempDir(), "config.json")
-	serverPort = 8080
-	cfgMu.Unlock()
-	t.Cleanup(func() {
-		cfgMu.Lock()
-		cfg, cfgPath, serverPort = old, oldPath, oldPort
-		cfgMu.Unlock()
-	})
+	return New(config.Open(filepath.Join(t.TempDir(), "config.json")), 8080, web.FS)
 }
 
-// fakeInstall troca o installPkg; guarda a Config recebida e devolve err.
-func fakeInstall(t *testing.T, err error) *installer.Config {
+// setCfg troca a config do servidor de teste.
+func (s *Server) setCfg(t *testing.T, c config.Config) {
+	t.Helper()
+	if err := s.cfg.Save(c); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fakeInstall troca o installer.Install; guarda a Config recebida e devolve err.
+func fakeInstall(t *testing.T, s *Server, err error) *installer.Config {
 	t.Helper()
 	got := new(installer.Config)
-	old := installPkg
-	installPkg = func(c installer.Config) error {
+	s.install = func(c installer.Config) error {
 		*got = c
 		if c.Log != nil {
 			c.Log("passo falso")
 		}
 		return err
 	}
-	t.Cleanup(func() { installPkg = old })
 	return got
+}
+
+// fakeClock e o relogio do servidor de teste; avanca com advance().
+type fakeClock struct{ t time.Time }
+
+func (c *fakeClock) advance(d time.Duration) { c.t = c.t.Add(d) }
+
+func useFakeClock(t *testing.T, s *Server) *fakeClock {
+	t.Helper()
+	c := &fakeClock{t: time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)}
+	s.now = func() time.Time { return c.t }
+	return c
 }
 
 var redIcon = testpkg.PNG(8, 8, color.NRGBA{200, 10, 10, 255})

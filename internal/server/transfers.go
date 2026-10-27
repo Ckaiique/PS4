@@ -2,26 +2,22 @@
 // interface mostrar progresso, velocidade e tempo restante. O PS4 baixa em
 // partes (requisicoes com Range, as vezes em paralelo), entao os bytes de
 // todas as requisicoes do mesmo cliente para o mesmo PKG somam num registro.
-package main
+package server
 
 import (
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
 	"sync"
 	"time"
 
-	"ps4fileserver/installer"
+	"ps4fileserver/internal/installer"
 )
 
 const (
 	xferIdle = 15 * time.Second // sem bytes por esse tempo: "parado"
 	xferKeep = 30 * time.Minute // some da lista depois disso sem atividade
 )
-
-// now e o relogio; os testes trocam por um controlado.
-var now = time.Now
 
 type transfer struct {
 	ID      string    `json:"id"` // caminho relativo do PKG
@@ -40,22 +36,23 @@ type transfer struct {
 	winSent  int64
 }
 
-var (
-	xferMu sync.Mutex
-	xfers  = map[string]*transfer{}
-)
+// transfers e o registro de downloads; o zero value precisa so de now.
+type transfers struct {
+	now  func() time.Time
+	mu   sync.Mutex
+	byID map[string]*transfer // chave: cliente|id
+}
 
-// trackTransfer devolve o registro do download de id por client, criando
-// um novo se nao houver ou se o anterior ja terminou.
-func trackTransfer(id, local, client string, size int64) *transfer {
+// track devolve o registro do download de id por client, criando um novo se
+// nao houver ou se o anterior ja terminou.
+func (x *transfers) track(id, local, client string, size int64) *transfer {
 	key := client + "|" + id
-	xferMu.Lock()
-	t := xfers[key]
-	if t != nil && !t.Done {
-		xferMu.Unlock()
+	x.mu.Lock()
+	if t := x.byID[key]; t != nil && !t.Done {
+		x.mu.Unlock()
 		return t
 	}
-	xferMu.Unlock()
+	x.mu.Unlock()
 
 	// Le o nome fora do lock: abre o arquivo.
 	name, icon := id, ""
@@ -66,22 +63,26 @@ func trackTransfer(id, local, client string, size int64) *transfer {
 		}
 	}
 
-	xferMu.Lock()
-	defer xferMu.Unlock()
-	if t := xfers[key]; t != nil && !t.Done {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if t := x.byID[key]; t != nil && !t.Done {
 		return t // outra requisicao criou enquanto liamos
 	}
-	ts := now()
-	t = &transfer{ID: id, Name: name, IconURL: icon, Client: client, Size: size,
+	if x.byID == nil {
+		x.byID = map[string]*transfer{}
+	}
+	ts := x.now()
+	t := &transfer{ID: id, Name: name, IconURL: icon, Client: client, Size: size,
 		Started: ts, Updated: ts, winStart: ts}
-	xfers[key] = t
+	x.byID[key] = t
 	return t
 }
 
-func (t *transfer) add(n int) {
-	xferMu.Lock()
-	defer xferMu.Unlock()
-	ts := now()
+// add soma n bytes enviados de t.
+func (x *transfers) add(t *transfer, n int) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	ts := x.now()
 	t.Sent += int64(n)
 	if t.Sent >= t.Size {
 		t.Sent = t.Size
@@ -94,17 +95,17 @@ func (t *transfer) add(n int) {
 	}
 }
 
-// listTransfers devolve copias dos registros recentes, mais novos primeiro,
-// e descarta os antigos.
-func listTransfers() []transfer {
-	xferMu.Lock()
-	defer xferMu.Unlock()
-	ts := now()
-	out := make([]transfer, 0, len(xfers))
-	for k, t := range xfers {
+// list devolve copias dos registros recentes, mais novos primeiro, e
+// descarta os antigos.
+func (x *transfers) list() []transfer {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	ts := x.now()
+	out := make([]transfer, 0, len(x.byID))
+	for k, t := range x.byID {
 		idle := ts.Sub(t.Updated)
 		if idle > xferKeep {
-			delete(xfers, k)
+			delete(x.byID, k)
 			continue
 		}
 		c := *t
@@ -121,25 +122,18 @@ func listTransfers() []transfer {
 // countingWriter conta os bytes do corpo enviados ao cliente.
 type countingWriter struct {
 	http.ResponseWriter
+	x *transfers
 	t *transfer
 }
 
 func (c countingWriter) Write(b []byte) (int, error) {
 	n, err := c.ResponseWriter.Write(b)
 	if n > 0 {
-		c.t.add(n)
+		c.x.add(c.t, n)
 	}
 	return n, err
 }
 
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
-}
-
-func handleAPITransfers(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, listTransfers())
+func (s *Server) handleAPITransfers(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.xfers.list())
 }

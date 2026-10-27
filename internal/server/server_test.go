@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"encoding/json"
@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"ps4fileserver/internal/config"
 	"strconv"
 	"strings"
 	"testing"
@@ -84,64 +85,32 @@ func TestOutboundIP(t *testing.T) {
 	}
 }
 
-func TestLoadAndSaveCfg(t *testing.T) {
-	setCfg(t, config{RPIPort: 12801})
-
-	loadCfg() // sem arquivo: mantem o que estava
-	if getCfg().RPIPort != 12801 {
-		t.Fatalf("loadCfg sem arquivo mudou a config")
-	}
-
-	os.WriteFile(cfgPath, []byte("{quebrado"), 0644)
-	loadCfg()
-	if getCfg().RPIPort != 12801 {
-		t.Fatalf("loadCfg com json invalido mudou a config")
-	}
-
-	want := config{Root: `D:\jogos`, PS4IP: "10.0.0.5", RPIPort: 12800}
-	if err := saveCfg(want); err != nil {
-		t.Fatalf("saveCfg: %v", err)
-	}
-	cfgMu.Lock()
-	cfg = config{}
-	cfgMu.Unlock()
-	loadCfg()
-	if getCfg() != want {
-		t.Errorf("depois de salvar e reler: %+v, esperado %+v", getCfg(), want)
-	}
-}
-
-func TestSaveCfgFalhaAoGravar(t *testing.T) {
-	setCfg(t, config{})
-	cfgPath = filepath.Join(t.TempDir(), "nao-existe", "config.json")
-	if err := saveCfg(config{Root: "x"}); err == nil {
-		t.Errorf("saveCfg em pasta inexistente deveria falhar")
-	}
-}
-
-func TestParseCfgBody(t *testing.T) {
+func TestDecodeConfig(t *testing.T) {
 	r := httptest.NewRequest("POST", "/", strings.NewReader(`{"root":"  D:\\jogos ","ps4_ip":" 1.2.3.4 ","rpi_port":0}`))
-	c, err := parseCfgBody(r)
+	c, err := decodeConfig(r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Root != `D:\jogos` || c.PS4IP != "1.2.3.4" {
-		t.Errorf("espacos nao foram aparados: %+v", c)
-	}
-	if c.RPIPort != 12801 {
-		t.Errorf("porta 0 deveria virar 12801; veio %d", c.RPIPort)
-	}
-	r = httptest.NewRequest("POST", "/", strings.NewReader(`{"rpi_port":70000}`))
-	if c, _ := parseCfgBody(r); c.RPIPort != 12801 {
-		t.Errorf("porta 70000 deveria virar 12801; veio %d", c.RPIPort)
+	// Normalize (testado no pacote config) e aplicado.
+	if c.Root != `D:\jogos` || c.PS4IP != "1.2.3.4" || c.RPIPort != config.DefaultRPIPort {
+		t.Errorf("config nao normalizada: %+v", c)
 	}
 	r = httptest.NewRequest("POST", "/", strings.NewReader(`nao e json`))
-	if _, err := parseCfgBody(r); err == nil {
+	if _, err := decodeConfig(r); err == nil {
 		t.Errorf("json invalido deveria dar erro")
 	}
 }
 
+func TestHandleConfigGET(t *testing.T) {
+	s := newTestServer(t)
+	s.setCfg(t, config.Config{Root: `D:\x`, RPIPort: 12800})
+	w := do(s.handleConfig, "GET", "/_config", "")
+	expectStatus(t, w, 200)
+	expectBody(t, w, "Configuracao", "12800")
+}
+
 func TestHandleConfigSave(t *testing.T) {
+	s := newTestServer(t)
 	root := t.TempDir()
 	file := filepath.Join(root, "arquivo.txt")
 	os.WriteFile(file, []byte("x"), 0644)
@@ -150,34 +119,35 @@ func TestHandleConfigSave(t *testing.T) {
 		return string(b)
 	}
 
-	setCfg(t, config{})
-	expectStatus(t, do(handleConfigSave, "POST", "/_config", "{"), 400)
-	expectStatus(t, do(handleConfigSave, "POST", "/_config", body("")), 400)
-	w := do(handleConfigSave, "POST", "/_config", body(filepath.Join(root, "nao-existe")))
+	s.setCfg(t, config.Config{})
+	expectStatus(t, do(s.handleConfigSave, "POST", "/_config", "{"), 400)
+	expectStatus(t, do(s.handleConfigSave, "POST", "/_config", body("")), 400)
+	w := do(s.handleConfigSave, "POST", "/_config", body(filepath.Join(root, "nao-existe")))
 	expectStatus(t, w, 400)
 	expectBody(t, w, "Pasta nao encontrada")
-	w = do(handleConfigSave, "POST", "/_config", body(file))
+	w = do(s.handleConfigSave, "POST", "/_config", body(file))
 	expectStatus(t, w, 400)
 	expectBody(t, w, "nao e uma pasta")
 
-	w = do(handleConfigSave, "POST", "/_config", body(root))
+	w = do(s.handleConfigSave, "POST", "/_config", body(root))
 	expectStatus(t, w, 200)
 	expectBody(t, w, "Salvo", root)
-	if c := getCfg(); c.Root != root || c.PS4IP != "10.0.0.5" || c.RPIPort != 12800 {
+	if c := s.cfg.Get(); c.Root != root || c.PS4IP != "10.0.0.5" || c.RPIPort != 12800 {
 		t.Errorf("config nao foi aplicada: %+v", c)
 	}
-	if _, err := os.Stat(cfgPath); err != nil {
+	if _, err := os.Stat(s.cfg.Path()); err != nil {
 		t.Errorf("config.json nao foi gravado: %v", err)
 	}
 
-	cfgPath = filepath.Join(t.TempDir(), "nao-existe", "config.json")
-	expectStatus(t, do(handleConfigSave, "POST", "/_config", body(root)), 500)
+	s.cfg = config.Open(filepath.Join(t.TempDir(), "nao-existe", "config.json"))
+	expectStatus(t, do(s.handleConfigSave, "POST", "/_config", body(root)), 500)
 }
 
 func TestConfigPageEscapaValores(t *testing.T) {
-	setCfg(t, config{Root: `<script>alert(1)</script>`, PS4IP: `"><b>`, RPIPort: 12801})
+	s := newTestServer(t)
+	s.setCfg(t, config.Config{Root: `<script>alert(1)</script>`, PS4IP: `"><b>`, RPIPort: 12801})
 	w := httptest.NewRecorder()
-	configPage(w)
+	writeConfigPage(w, s.cfg.Get())
 	if strings.Contains(w.Body.String(), "<script>alert") || strings.Contains(w.Body.String(), `"><b>`) {
 		t.Errorf("valores da config nao foram escapados no HTML")
 	}
@@ -214,26 +184,28 @@ func closedPort(t *testing.T) int {
 }
 
 func TestHandleTest(t *testing.T) {
-	setCfg(t, config{})
-	expectStatus(t, do(handleTest, "POST", "/_test", "{"), 400)
-	expectStatus(t, do(handleTest, "POST", "/_test", `{"ps4_ip":""}`), 400)
+	s := newTestServer(t)
+	s.setCfg(t, config.Config{})
+	expectStatus(t, do(s.handleTestRPI, "POST", "/_test", "{"), 400)
+	expectStatus(t, do(s.handleTestRPI, "POST", "/_test", `{"ps4_ip":""}`), 400)
 
 	var got string
 	host, port := fakeRPI(t, 200, `{"status":"success"}`, &got)
-	w := do(handleTest, "POST", "/_test", `{"ps4_ip":"`+host+`","rpi_port":`+strconv.Itoa(port)+`}`)
+	w := do(s.handleTestRPI, "POST", "/_test", `{"ps4_ip":"`+host+`","rpi_port":`+strconv.Itoa(port)+`}`)
 	expectStatus(t, w, 200)
 	expectBody(t, w, "Conectou", `"status":"success"`)
 	if !strings.HasPrefix(got, "/api/is_exists ") {
 		t.Errorf("RPI recebeu %q", got)
 	}
 
-	w = do(handleTest, "POST", "/_test", `{"ps4_ip":"127.0.0.1","rpi_port":`+strconv.Itoa(closedPort(t))+`}`)
+	w = do(s.handleTestRPI, "POST", "/_test", `{"ps4_ip":"127.0.0.1","rpi_port":`+strconv.Itoa(closedPort(t))+`}`)
 	expectBody(t, w, "NAO conectou")
 }
 
 func TestHandleFilesSemPasta(t *testing.T) {
-	setCfg(t, config{})
-	w := do(handleFiles, "GET", "/", "")
+	s := newTestServer(t)
+	s.setCfg(t, config.Config{})
+	w := do(s.handleFiles, "GET", "/", "")
 	expectStatus(t, w, http.StatusSeeOther)
 	if w.Header().Get("Location") != "/_config" {
 		t.Errorf("deveria redirecionar para /_config; foi para %q", w.Header().Get("Location"))
@@ -241,6 +213,7 @@ func TestHandleFilesSemPasta(t *testing.T) {
 }
 
 func TestHandleFilesListagem(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{
 		"b-jogo.PKG":        game("B", nil),
 		"a-leiame.txt":      []byte("oi"),
@@ -248,8 +221,8 @@ func TestHandleFilesListagem(t *testing.T) {
 		"apasta/R&D.txt":    []byte("xss"),
 	})
 
-	setCfg(t, config{Root: root})
-	w := do(handleFiles, "GET", "/", "")
+	s.setCfg(t, config.Config{Root: root})
+	w := do(s.handleFiles, "GET", "/", "")
 	expectStatus(t, w, 200)
 	body := w.Body.String()
 	// Pastas primeiro (sem diferenciar maiusculas), depois arquivos.
@@ -266,29 +239,30 @@ func TestHandleFilesListagem(t *testing.T) {
 		t.Errorf("a raiz nao deveria ter link para ../")
 	}
 
-	setCfg(t, config{Root: root, PS4IP: "10.0.0.5"})
-	w = do(handleFiles, "GET", "/", "")
+	s.setCfg(t, config.Config{Root: root, PS4IP: "10.0.0.5"})
+	w = do(s.handleFiles, "GET", "/", "")
 	if n := strings.Count(w.Body.String(), "Instalar</button>"); n != 1 {
 		t.Errorf("esperava 1 botao Instalar (so no .PKG); veio %d", n)
 	}
 
 	// Subpasta da raiz: o "../" leva para /_arquivos ("/" agora e a interface).
-	w = do(handleFiles, "GET", "/apasta/", "")
+	w = do(s.handleFiles, "GET", "/apasta/", "")
 	expectStatus(t, w, 200)
 	expectBody(t, w, `href="/_arquivos"`, "R&amp;D.txt", `href="/"`)
 
 	// Mais fundo, "../" volta uma pasta normalmente.
 	os.MkdirAll(filepath.Join(root, "apasta", "funda"), 0755)
-	w = do(handleFiles, "GET", "/apasta/funda/", "")
+	w = do(s.handleFiles, "GET", "/apasta/funda/", "")
 	expectStatus(t, w, 200)
 	expectBody(t, w, `href="../"`)
 }
 
 func TestHandleFilesArquivoERedirecionamentos(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{"pasta/arquivo.txt": []byte("conteudo")})
-	setCfg(t, config{Root: root})
+	s.setCfg(t, config.Config{Root: root})
 
-	w := do(handleFiles, "GET", "/pasta/arquivo.txt", "")
+	w := do(s.handleFiles, "GET", "/pasta/arquivo.txt", "")
 	expectStatus(t, w, 200)
 	if w.Body.String() != "conteudo" {
 		t.Errorf("download = %q", w.Body.String())
@@ -298,47 +272,48 @@ func TestHandleFilesArquivoERedirecionamentos(t *testing.T) {
 	r := httptest.NewRequest("GET", "/pasta/arquivo.txt", nil)
 	r.Header.Set("Range", "bytes=2-4")
 	rec := httptest.NewRecorder()
-	handleFiles(rec, r)
+	s.handleFiles(rec, r)
 	if rec.Code != http.StatusPartialContent || rec.Body.String() != "nte" {
 		t.Errorf("Range: status %d corpo %q", rec.Code, rec.Body.String())
 	}
 
-	w = do(handleFiles, "GET", "/pasta", "")
+	w = do(s.handleFiles, "GET", "/pasta", "")
 	expectStatus(t, w, http.StatusMovedPermanently)
 	if w.Header().Get("Location") != "/pasta/" {
 		t.Errorf("Location = %q", w.Header().Get("Location"))
 	}
 
-	expectStatus(t, do(handleFiles, "GET", "/nao-existe.txt", ""), 404)
+	expectStatus(t, do(s.handleFiles, "GET", "/nao-existe.txt", ""), 404)
 
 	r = httptest.NewRequest("GET", "/", nil)
 	r.URL.Path = "/../segredo.txt" // o ServeMux limparia; aqui chega cru
 	rec = httptest.NewRecorder()
-	handleFiles(rec, r)
+	s.handleFiles(rec, r)
 	expectStatus(t, rec, 403)
 }
 
 func TestListDirPastaInexistente(t *testing.T) {
-	if err := listDir(httptest.NewRecorder(), config{}, "/", filepath.Join(t.TempDir(), "x")); err == nil {
+	if err := writeDirPage(httptest.NewRecorder(), config.Config{}, "/", filepath.Join(t.TempDir(), "x")); err == nil {
 		t.Errorf("listDir de pasta inexistente deveria dar erro")
 	}
 }
 
 func TestHandleInstallLegado(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{"pasta/Meu Jogo.pkg": game("Meu Jogo", nil)})
 
-	setCfg(t, config{Root: root})
-	expectStatus(t, do(handleInstall, "POST", "/_install", `{"path":"/pasta/Meu Jogo.pkg"}`), 400)
+	s.setCfg(t, config.Config{Root: root})
+	expectStatus(t, do(s.handleInstallRPI, "POST", "/_install", `{"path":"/pasta/Meu Jogo.pkg"}`), 400)
 
 	var got string
 	host, port := fakeRPI(t, 200, `{"status":"success","task_id":1}`, &got)
-	setCfg(t, config{Root: root, PS4IP: host, RPIPort: port})
-	expectStatus(t, do(handleInstall, "POST", "/_install", "{"), 400)
-	expectStatus(t, do(handleInstall, "POST", "/_install", `{"path":"/../fora.pkg"}`), 403)
-	expectStatus(t, do(handleInstall, "POST", "/_install", `{"path":"/nao-existe.pkg"}`), 404)
-	expectStatus(t, do(handleInstall, "POST", "/_install", `{"path":"/pasta"}`), 404)
+	s.setCfg(t, config.Config{Root: root, PS4IP: host, RPIPort: port})
+	expectStatus(t, do(s.handleInstallRPI, "POST", "/_install", "{"), 400)
+	expectStatus(t, do(s.handleInstallRPI, "POST", "/_install", `{"path":"/../fora.pkg"}`), 403)
+	expectStatus(t, do(s.handleInstallRPI, "POST", "/_install", `{"path":"/nao-existe.pkg"}`), 404)
+	expectStatus(t, do(s.handleInstallRPI, "POST", "/_install", `{"path":"/pasta"}`), 404)
 
-	w := do(handleInstall, "POST", "/_install", `{"path":"/pasta/Meu Jogo.pkg"}`)
+	w := do(s.handleInstallRPI, "POST", "/_install", `{"path":"/pasta/Meu Jogo.pkg"}`)
 	expectStatus(t, w, 200)
 	expectBody(t, w, "task_id", "/pasta/Meu%20Jogo.pkg")
 	if !strings.HasPrefix(got, "/api/install ") || !strings.Contains(got, `"type":"direct"`) ||
@@ -346,29 +321,30 @@ func TestHandleInstallLegado(t *testing.T) {
 		t.Errorf("RPI recebeu %q", got)
 	}
 
-	setCfg(t, config{Root: root, PS4IP: "127.0.0.1", RPIPort: closedPort(t)})
-	w = do(handleInstall, "POST", "/_install", `{"path":"/pasta/Meu Jogo.pkg"}`)
+	s.setCfg(t, config.Config{Root: root, PS4IP: "127.0.0.1", RPIPort: closedPort(t)})
+	w = do(s.handleInstallRPI, "POST", "/_install", `{"path":"/pasta/Meu Jogo.pkg"}`)
 	expectStatus(t, w, http.StatusBadGateway)
 	expectBody(t, w, "Remote PKG Installer")
 }
 
 func TestHandleInstallV2(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{
 		"pasta/Meu Jogo.pkg": game("Meu Jogo", redIcon),
 		"quebrado.pkg":       []byte("nao e pkg"),
 	})
 
-	setCfg(t, config{Root: root})
-	expectStatus(t, do(handleInstallV2, "POST", "/_install_v2", `{"path":"/pasta/Meu Jogo.pkg"}`), 400)
+	s.setCfg(t, config.Config{Root: root})
+	expectStatus(t, do(s.handleInstallV2, "POST", "/_install_v2", `{"path":"/pasta/Meu Jogo.pkg"}`), 400)
 
-	setCfg(t, config{Root: root, PS4IP: "127.0.0.1"})
-	got := fakeInstall(t, nil)
-	expectStatus(t, do(handleInstallV2, "POST", "/_install_v2", "{"), 400)
-	expectStatus(t, do(handleInstallV2, "POST", "/_install_v2", `{"path":"/../x.pkg"}`), 403)
-	expectStatus(t, do(handleInstallV2, "POST", "/_install_v2", `{"path":"/nao.pkg"}`), 404)
-	expectStatus(t, do(handleInstallV2, "POST", "/_install_v2", `{"path":"/quebrado.pkg"}`), 500)
+	s.setCfg(t, config.Config{Root: root, PS4IP: "127.0.0.1"})
+	got := fakeInstall(t, s, nil)
+	expectStatus(t, do(s.handleInstallV2, "POST", "/_install_v2", "{"), 400)
+	expectStatus(t, do(s.handleInstallV2, "POST", "/_install_v2", `{"path":"/../x.pkg"}`), 403)
+	expectStatus(t, do(s.handleInstallV2, "POST", "/_install_v2", `{"path":"/nao.pkg"}`), 404)
+	expectStatus(t, do(s.handleInstallV2, "POST", "/_install_v2", `{"path":"/quebrado.pkg"}`), 500)
 
-	w := do(handleInstallV2, "POST", "/_install_v2", `{"path":"/pasta/Meu Jogo.pkg"}`)
+	w := do(s.handleInstallV2, "POST", "/_install_v2", `{"path":"/pasta/Meu Jogo.pkg"}`)
 	expectStatus(t, w, 200)
 	expectBody(t, w, "Meu Jogo", "PS4GD", "passo falso")
 	if got.PS4IP != "127.0.0.1" || got.PCIP != "127.0.0.1" {
@@ -381,17 +357,18 @@ func TestHandleInstallV2(t *testing.T) {
 		t.Errorf("o icone do PKG deveria ir junto")
 	}
 
-	fakeInstall(t, errors.New("BinLoader fora do ar"))
-	w = do(handleInstallV2, "POST", "/_install_v2", `{"path":"/pasta/Meu Jogo.pkg"}`)
+	fakeInstall(t, s, errors.New("BinLoader fora do ar"))
+	w = do(s.handleInstallV2, "POST", "/_install_v2", `{"path":"/pasta/Meu Jogo.pkg"}`)
 	expectStatus(t, w, http.StatusBadGateway)
 	expectBody(t, w, "BinLoader fora do ar", "passo falso")
 }
 
 func TestNewMuxRotas(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{"j.pkg": game("J", redIcon)})
-	setCfg(t, config{Root: root, PS4IP: "127.0.0.1", RPIPort: 12801})
-	fakeInstall(t, nil)
-	mux := newMux()
+	s.setCfg(t, config.Config{Root: root, PS4IP: "127.0.0.1", RPIPort: 12801})
+	fakeInstall(t, s, nil)
+	mux := s.Handler()
 
 	cases := []struct {
 		method, path, body string

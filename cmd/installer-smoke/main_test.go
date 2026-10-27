@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"ps4fileserver/installer"
+	"ps4fileserver/internal/installer"
 )
 
 func fake(t *testing.T, err error) *installer.Config {

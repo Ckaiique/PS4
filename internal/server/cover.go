@@ -2,11 +2,10 @@
 // decodifica o icon0.png do PKG, redimensiona para o tamanho pedido e devolve
 // os pixels crus (RGBA, nao pre-multiplicado, linha a linha de cima para
 // baixo). O app so precisa copiar o buffer para a textura.
-package main
+package server
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -15,7 +14,7 @@ import (
 	"strconv"
 	"sync"
 
-	"ps4fileserver/installer"
+	"ps4fileserver/internal/installer"
 )
 
 const (
@@ -33,32 +32,37 @@ type coverKey struct {
 	w, h  int
 }
 
-var (
-	coverMu    sync.Mutex
-	coverCache = map[coverKey][]byte{}
-	coverOrder []coverKey // ordem de insercao, para descartar o mais antigo
-)
+// coverCache guarda as ultimas capas convertidas, descartando a mais antiga
+// quando passa de max (FIFO simples).
+type coverCache struct {
+	max   int
+	mu    sync.Mutex
+	m     map[coverKey][]byte
+	order []coverKey
+}
 
-func coverGet(k coverKey) ([]byte, bool) {
-	coverMu.Lock()
-	defer coverMu.Unlock()
-	b, ok := coverCache[k]
+func (c *coverCache) get(k coverKey) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, ok := c.m[k]
 	return b, ok
 }
 
-func coverPut(k coverKey, b []byte) {
-	coverMu.Lock()
-	defer coverMu.Unlock()
-	if _, ok := coverCache[k]; ok {
+func (c *coverCache) put(k coverKey, b []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.m[k]; ok {
 		return
 	}
-	// Cache cheio: descarta o mais antigo (FIFO simples).
-	for len(coverOrder) >= coverCacheMax {
-		delete(coverCache, coverOrder[0])
-		coverOrder = coverOrder[1:]
+	if c.m == nil {
+		c.m = map[coverKey][]byte{}
 	}
-	coverCache[k] = b
-	coverOrder = append(coverOrder, k)
+	for len(c.order) >= c.max {
+		delete(c.m, c.order[0])
+		c.order = c.order[1:]
+	}
+	c.m[k] = b
+	c.order = append(c.order, k)
 }
 
 // parseCoverDim le w/h da query, com default e limites.
@@ -67,31 +71,14 @@ func parseCoverDim(s string) int {
 	if err != nil {
 		return coverDefaultSize
 	}
-	if n < coverMinSize {
-		return coverMinSize
-	}
-	if n > coverMaxSize {
-		return coverMaxSize
-	}
-	return n
+	return min(max(n, coverMinSize), coverMaxSize)
 }
 
 // handleAPICover devolve a capa do PKG como pixels RGBA crus em W x H.
-func handleAPICover(w http.ResponseWriter, r *http.Request) {
-	c := getCfg()
-	if c.Root == "" {
-		writeText(w, http.StatusBadRequest, "pasta nao configurada")
-		return
-	}
-	q := r.URL.Query()
-	path := q.Get("path")
-	if path == "" {
-		writeText(w, http.StatusBadRequest, "falta ?path=")
-		return
-	}
-	local, err := resolve(c.Root, "/"+path)
-	if err != nil {
-		writeText(w, http.StatusForbidden, err.Error())
+func (s *Server) handleAPICover(w http.ResponseWriter, r *http.Request) {
+	local, herr := s.localFromQuery(r)
+	if herr != nil {
+		writeText(w, herr.code, herr.msg)
 		return
 	}
 	info, err := os.Stat(local)
@@ -99,27 +86,28 @@ func handleAPICover(w http.ResponseWriter, r *http.Request) {
 		writeText(w, http.StatusNotFound, "PKG nao encontrado")
 		return
 	}
+	q := r.URL.Query()
 	dw, dh := parseCoverDim(q.Get("w")), parseCoverDim(q.Get("h"))
 
 	key := coverKey{path: local, mtime: info.ModTime().UnixNano(), w: dw, h: dh}
-	buf, ok := coverGet(key)
+	buf, ok := s.covers.get(key)
 	if !ok {
-		pkgInfo, err := installer.ReadPkgInfo(local)
+		pkg, err := installer.ReadPkgInfo(local)
 		if err != nil {
 			writeText(w, http.StatusNotFound, "nao li o PKG: "+err.Error())
 			return
 		}
-		if len(pkgInfo.IconData) == 0 {
+		if len(pkg.IconData) == 0 {
 			writeText(w, http.StatusNotFound, "sem icone")
 			return
 		}
-		img, err := png.Decode(bytes.NewReader(pkgInfo.IconData))
+		img, err := png.Decode(bytes.NewReader(pkg.IconData))
 		if err != nil {
 			writeText(w, http.StatusNotFound, "icone invalido: "+err.Error())
 			return
 		}
 		buf = resizeBilinearRGBA(img, dw, dh)
-		coverPut(key, buf)
+		s.covers.put(key, buf)
 	}
 
 	h := w.Header()
@@ -220,15 +208,4 @@ func clampByte(v float64) byte {
 		return 255
 	}
 	return byte(v)
-}
-
-// writeText responde texto puro com Content-Length (o http.Error do stdlib
-// tambem seta, mas assim fica explicito para o cliente do PS4).
-func writeText(w http.ResponseWriter, status int, msg string) {
-	body := []byte(msg + "\n")
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(body)))
-	w.WriteHeader(status)
-	_, _ = w.Write(body)
 }

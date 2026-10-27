@@ -1,15 +1,17 @@
-package main
+package server
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"ps4fileserver/internal/config"
 	"strconv"
 	"testing"
 )
 
 func TestHandleAPIGames(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{
 		"raiz.pkg":               game("charlie", redIcon),
 		"ferramentas/Ferr.pkg":   game("Alfa", nil),
@@ -23,9 +25,9 @@ func TestHandleAPIGames(t *testing.T) {
 			"ps4/sub/fundo.pkg": {"category": "Utilitarios", "description": ""}
 		}`),
 	})
-	setCfg(t, config{Root: root})
+	s.setCfg(t, config.Config{Root: root})
 
-	w := do(handleAPIGames, "GET", "/api/games", "")
+	w := do(s.handleAPIGames, "GET", "/api/games", "")
 	expectStatus(t, w, 200)
 	if cl := w.Header().Get("Content-Length"); cl != strconv.Itoa(w.Body.Len()) {
 		t.Errorf("Content-Length = %q, corpo tem %d bytes (o app PS4 nao entende chunked)", cl, w.Body.Len())
@@ -74,13 +76,14 @@ func TestHandleAPIGames(t *testing.T) {
 }
 
 func TestHandleAPIGamesVazioESemPasta(t *testing.T) {
-	setCfg(t, config{})
-	w := do(handleAPIGames, "GET", "/api/games", "")
+	s := newTestServer(t)
+	s.setCfg(t, config.Config{})
+	w := do(s.handleAPIGames, "GET", "/api/games", "")
 	expectStatus(t, w, 400)
 	expectBody(t, w, `"error"`)
 
-	setCfg(t, config{Root: t.TempDir()})
-	w = do(handleAPIGames, "GET", "/api/games", "")
+	s.setCfg(t, config.Config{Root: t.TempDir()})
+	w = do(s.handleAPIGames, "GET", "/api/games", "")
 	expectStatus(t, w, 200)
 	if w.Body.String() != "[]" {
 		t.Errorf("lista vazia deveria ser [] (e nao null); veio %q", w.Body.String())
@@ -88,21 +91,22 @@ func TestHandleAPIGamesVazioESemPasta(t *testing.T) {
 }
 
 func TestHandleAPIIcon(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{
 		"com.pkg":      game("Com", redIcon),
 		"sem.pkg":      game("Sem", nil),
 		"quebrado.pkg": []byte("x"),
 	})
-	setCfg(t, config{})
-	expectStatus(t, do(handleAPIIcon, "GET", "/api/icon?path=com.pkg", ""), 400)
+	s.setCfg(t, config.Config{})
+	expectStatus(t, do(s.handleAPIIcon, "GET", "/api/icon?path=com.pkg", ""), 400)
 
-	setCfg(t, config{Root: root})
-	expectStatus(t, do(handleAPIIcon, "GET", "/api/icon", ""), 400)
-	expectStatus(t, do(handleAPIIcon, "GET", "/api/icon?path=../x.pkg", ""), 403)
-	expectStatus(t, do(handleAPIIcon, "GET", "/api/icon?path=quebrado.pkg", ""), 404)
-	expectStatus(t, do(handleAPIIcon, "GET", "/api/icon?path=sem.pkg", ""), 404)
+	s.setCfg(t, config.Config{Root: root})
+	expectStatus(t, do(s.handleAPIIcon, "GET", "/api/icon", ""), 400)
+	expectStatus(t, do(s.handleAPIIcon, "GET", "/api/icon?path=../x.pkg", ""), 403)
+	expectStatus(t, do(s.handleAPIIcon, "GET", "/api/icon?path=quebrado.pkg", ""), 404)
+	expectStatus(t, do(s.handleAPIIcon, "GET", "/api/icon?path=sem.pkg", ""), 404)
 
-	w := do(handleAPIIcon, "GET", "/api/icon?path=com.pkg", "")
+	w := do(s.handleAPIIcon, "GET", "/api/icon?path=com.pkg", "")
 	expectStatus(t, w, 200)
 	if w.Header().Get("Content-Type") != "image/png" || !bytes.Equal(w.Body.Bytes(), redIcon) {
 		t.Errorf("icone errado: tipo %q, %d bytes", w.Header().Get("Content-Type"), w.Body.Len())
@@ -110,24 +114,25 @@ func TestHandleAPIIcon(t *testing.T) {
 }
 
 func TestHandleAPIInstall(t *testing.T) {
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{
 		"pasta/Meu Jogo.pkg": game("Meu Jogo", redIcon),
 		"quebrado.pkg":       []byte("x"),
 	})
 
-	setCfg(t, config{Root: root})
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", `{"id":"pasta/Meu Jogo.pkg"}`), 400)
+	s.setCfg(t, config.Config{Root: root})
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", `{"id":"pasta/Meu Jogo.pkg"}`), 400)
 
-	setCfg(t, config{Root: root, PS4IP: "127.0.0.1"})
-	got := fakeInstall(t, nil)
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", "{"), 400)
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", `{"id":""}`), 400)
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", `{"id":"../x.pkg"}`), 403)
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", `{"id":"nao.pkg"}`), 404)
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", `{"id":"pasta"}`), 404)
-	expectStatus(t, do(handleAPIInstall, "POST", "/api/install", `{"id":"quebrado.pkg"}`), 500)
+	s.setCfg(t, config.Config{Root: root, PS4IP: "127.0.0.1"})
+	got := fakeInstall(t, s, nil)
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", "{"), 400)
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", `{"id":""}`), 400)
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", `{"id":"../x.pkg"}`), 403)
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", `{"id":"nao.pkg"}`), 404)
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", `{"id":"pasta"}`), 404)
+	expectStatus(t, do(s.handleAPIInstall, "POST", "/api/install", `{"id":"quebrado.pkg"}`), 500)
 
-	w := do(handleAPIInstall, "POST", "/api/install", `{"id":"pasta/Meu Jogo.pkg"}`)
+	w := do(s.handleAPIInstall, "POST", "/api/install", `{"id":"pasta/Meu Jogo.pkg"}`)
 	expectStatus(t, w, 200)
 	var ok struct {
 		OK        bool     `json:"ok"`
@@ -146,8 +151,8 @@ func TestHandleAPIInstall(t *testing.T) {
 		t.Errorf("URL = %q (installer recebeu %q)", ok.URL, got.Info.URL)
 	}
 
-	fakeInstall(t, errors.New("PS4 nao conectou de volta"))
-	w = do(handleAPIInstall, "POST", "/api/install", `{"id":"pasta/Meu Jogo.pkg"}`)
+	fakeInstall(t, s, errors.New("PS4 nao conectou de volta"))
+	w = do(s.handleAPIInstall, "POST", "/api/install", `{"id":"pasta/Meu Jogo.pkg"}`)
 	expectStatus(t, w, http.StatusBadGateway)
 	var fail struct {
 		OK    bool     `json:"ok"`

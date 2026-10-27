@@ -276,4 +276,3 @@ func indexBytes(haystack, needle []byte) int {
 	}
 	return -1
 }
-

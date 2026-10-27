@@ -1,7 +1,7 @@
 // Estado do servidor para a interface: se ha pasta configurada, o IP do PS4,
 // quando o PS4 falou com este servidor pela ultima vez e o endereco que ele
 // usa para baixar. Mais o teste manual do BinLoader.
-package main
+package server
 
 import (
 	"encoding/json"
@@ -9,29 +9,16 @@ import (
 	"net"
 	"net/http"
 	"strconv"
-	"sync"
-	"time"
-
-	"ps4fileserver/installer"
-)
-
-var (
-	seenMu  sync.Mutex
-	ps4Seen time.Time // ultima requisicao vinda do IP do PS4
-
-	// Portas e tempo do teste do BinLoader; os testes trocam.
-	probePorts   = installer.DefaultBinLoaderPorts
-	probeTimeout = 1500 * time.Millisecond
 )
 
 // withSeen anota quando o PS4 faz qualquer requisicao (o app KST abrindo,
 // um download). E o "online" da interface: nao fica sondando o console.
-func withSeen(next http.Handler) http.Handler {
+func (s *Server) withSeen(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c := getCfg(); c.PS4IP != "" && clientIP(r) == c.PS4IP {
-			seenMu.Lock()
-			ps4Seen = now()
-			seenMu.Unlock()
+		if c := s.cfg.Get(); c.PS4IP != "" && clientIP(r) == c.PS4IP {
+			s.seenMu.Lock()
+			s.ps4Seen = s.now()
+			s.seenMu.Unlock()
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -46,15 +33,15 @@ type statusResp struct {
 	ServerURL  string  `json:"server_url"`   // como o PS4 enxerga este servidor
 }
 
-func handleAPIStatus(w http.ResponseWriter, r *http.Request) {
-	c := getCfg()
-	s := statusResp{Configured: c.Root != "", Root: c.Root, PS4IP: c.PS4IP, RPIPort: c.RPIPort, PS4SeenAgo: -1}
+func (s *Server) handleAPIStatus(w http.ResponseWriter, r *http.Request) {
+	c := s.cfg.Get()
+	st := statusResp{Configured: c.Root != "", Root: c.Root, PS4IP: c.PS4IP, RPIPort: c.RPIPort, PS4SeenAgo: -1}
 
-	seenMu.Lock()
-	if !ps4Seen.IsZero() {
-		s.PS4SeenAgo = now().Sub(ps4Seen).Seconds()
+	s.seenMu.Lock()
+	if !s.ps4Seen.IsZero() {
+		st.PS4SeenAgo = s.now().Sub(s.ps4Seen).Seconds()
 	}
-	seenMu.Unlock()
+	s.seenMu.Unlock()
 
 	ip := "127.0.0.1"
 	if c.PS4IP != "" {
@@ -62,14 +49,14 @@ func handleAPIStatus(w http.ResponseWriter, r *http.Request) {
 	} else if ips := localIPs(); len(ips) > 0 {
 		ip = ips[0]
 	}
-	s.ServerURL = fmt.Sprintf("http://%s:%d", ip, serverPort)
-	writeJSON(w, http.StatusOK, s)
+	st.ServerURL = fmt.Sprintf("http://%s:%d", ip, s.port)
+	writeJSON(w, http.StatusOK, st)
 }
 
 // handleAPIProbe tenta abrir conexao com o BinLoader do PS4 (so conecta e
 // fecha, sem enviar nada). Corpo opcional {"ps4_ip": "..."}; sem ele usa o
 // IP salvo. So por acao do usuario: nao e chamado em loop.
-func handleAPIProbe(w http.ResponseWriter, r *http.Request) {
+func (s *Server) handleAPIProbe(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeJSONError(w, http.StatusMethodNotAllowed, "use POST")
 		return
@@ -80,7 +67,7 @@ func handleAPIProbe(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&req) // corpo vazio vale
 	ip := req.PS4IP
 	if ip == "" {
-		ip = getCfg().PS4IP
+		ip = s.cfg.Get().PS4IP
 	}
 	if net.ParseIP(ip) == nil {
 		writeJSONError(w, http.StatusBadRequest, "informe um IP valido do PS4")
@@ -88,8 +75,8 @@ func handleAPIProbe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var lastErr error
-	for _, p := range probePorts {
-		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, strconv.Itoa(p)), probeTimeout)
+	for _, p := range s.probePorts {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(ip, strconv.Itoa(p)), s.probeTimeout)
 		if err != nil {
 			lastErr = err
 			continue
@@ -100,6 +87,6 @@ func handleAPIProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":    false,
-		"error": fmt.Sprintf("BinLoader nao respondeu em %s (portas %v): %v", ip, probePorts, lastErr),
+		"error": fmt.Sprintf("BinLoader nao respondeu em %s (portas %v): %v", ip, s.probePorts, lastErr),
 	})
 }

@@ -4,27 +4,27 @@
 //
 // Layout que este arquivo entende:
 //
-//  Header do PKG (big-endian):
-//    0x000 magic              = 0x7F "CNT"
-//    0x010 pkg_entry_count    u32
-//    0x018 pkg_table_offset   u32
+//	Header do PKG (big-endian):
+//	  0x000 magic              = 0x7F "CNT"
+//	  0x010 pkg_entry_count    u32
+//	  0x018 pkg_table_offset   u32
 //
-//  Tabela de entradas (cada entrada 32 bytes, campos BE):
-//    0x00 id                  u32   (0x1000 = param.sfo, 0x1200 = icon0.png)
-//    0x10 data_offset         u32
-//    0x14 data_size           u32
+//	Tabela de entradas (cada entrada 32 bytes, campos BE):
+//	  0x00 id                  u32   (0x1000 = param.sfo, 0x1200 = icon0.png)
+//	  0x10 data_offset         u32
+//	  0x14 data_size           u32
 //
-//  param.sfo (little-endian):
-//    0x00 magic               = "\x00PSF"
-//    0x08 key_table_offset    u32
-//    0x0C data_table_offset   u32
-//    0x10 entries_count       u32
-//    Depois: entries_count * 16 bytes de index-table:
-//      0x00 key_offset        u16
-//      0x02 param_fmt         u16   (0x0404=utf8, 0x0004=int, 0x0204=utf8special)
-//      0x04 param_len         u32
-//      0x08 param_max_len     u32
-//      0x0C data_offset       u32
+//	param.sfo (little-endian):
+//	  0x00 magic               = "\x00PSF"
+//	  0x08 key_table_offset    u32
+//	  0x0C data_table_offset   u32
+//	  0x10 entries_count       u32
+//	  Depois: entries_count * 16 bytes de index-table:
+//	    0x00 key_offset        u16
+//	    0x02 param_fmt         u16   (0x0404=utf8, 0x0004=int, 0x0204=utf8special)
+//	    0x04 param_len         u32
+//	    0x08 param_max_len     u32
+//	    0x0C data_offset       u32
 //
 // Chaves que a gente puxa: TITLE, TITLE_ID, CONTENT_ID, CATEGORY.
 // O PkgType vai como "PS4" + strings.ToUpper(CATEGORY) (ex. "PS4GD"), igual

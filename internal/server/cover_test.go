@@ -1,4 +1,4 @@
-package main
+package server
 
 import (
 	"image"
@@ -10,16 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"ps4fileserver/internal/config"
 	"ps4fileserver/internal/testpkg"
 )
-
-func resetCoverCache(t *testing.T) {
-	t.Helper()
-	coverMu.Lock()
-	coverCache = map[coverKey][]byte{}
-	coverOrder = nil
-	coverMu.Unlock()
-}
 
 func TestParseCoverDim(t *testing.T) {
 	cases := map[string]int{
@@ -131,32 +124,30 @@ func TestResizeImagemVazia(t *testing.T) {
 }
 
 func TestCoverCacheFIFO(t *testing.T) {
-	resetCoverCache(t)
-	t.Cleanup(func() { resetCoverCache(t) })
+	c := coverCache{max: coverCacheMax}
 	key := func(i int) coverKey { return coverKey{path: strconv.Itoa(i), w: 1, h: 1} }
 
-	coverPut(key(0), []byte("a"))
-	coverPut(key(0), []byte("b")) // repetida: ignora
-	if b, _ := coverGet(key(0)); string(b) != "a" {
+	c.put(key(0), []byte("a"))
+	c.put(key(0), []byte("b")) // repetida: ignora
+	if b, _ := c.get(key(0)); string(b) != "a" {
 		t.Errorf("chave repetida sobrescreveu: %q", b)
 	}
 	for i := 1; i <= coverCacheMax; i++ {
-		coverPut(key(i), []byte("x"))
+		c.put(key(i), []byte("x"))
 	}
-	if _, ok := coverGet(key(0)); ok {
+	if _, ok := c.get(key(0)); ok {
 		t.Errorf("a mais antiga deveria ter saido do cache")
 	}
-	if _, ok := coverGet(key(coverCacheMax)); !ok {
+	if _, ok := c.get(key(coverCacheMax)); !ok {
 		t.Errorf("a mais nova deveria estar no cache")
 	}
-	if len(coverCache) != coverCacheMax || len(coverOrder) != coverCacheMax {
-		t.Errorf("cache com %d/%d itens, limite %d", len(coverCache), len(coverOrder), coverCacheMax)
+	if len(c.m) != coverCacheMax || len(c.order) != coverCacheMax {
+		t.Errorf("cache com %d/%d itens, limite %d", len(c.m), len(c.order), coverCacheMax)
 	}
 }
 
 func TestHandleAPICover(t *testing.T) {
-	resetCoverCache(t)
-	t.Cleanup(func() { resetCoverCache(t) })
+	s := newTestServer(t)
 	blue := testpkg.PNG(4, 4, color.NRGBA{0, 0, 255, 255})
 	root := makeRoot(t, map[string][]byte{
 		"azul.pkg":     game("Azul", blue),
@@ -166,19 +157,19 @@ func TestHandleAPICover(t *testing.T) {
 		"pasta/x.txt":  []byte("x"),
 	})
 
-	setCfg(t, config{})
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=azul.pkg", ""), 400)
+	s.setCfg(t, config.Config{})
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=azul.pkg", ""), 400)
 
-	setCfg(t, config{Root: root})
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover", ""), 400)
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=../x.pkg", ""), 403)
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=nao.pkg", ""), 404)
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=pasta", ""), 404)
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=quebrado.pkg", ""), 404)
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=sem.pkg", ""), 404)
-	expectStatus(t, do(handleAPICover, "GET", "/api/cover?path=png-ruim.pkg", ""), 404)
+	s.setCfg(t, config.Config{Root: root})
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover", ""), 400)
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=../x.pkg", ""), 403)
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=nao.pkg", ""), 404)
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=pasta", ""), 404)
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=quebrado.pkg", ""), 404)
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=sem.pkg", ""), 404)
+	expectStatus(t, do(s.handleAPICover, "GET", "/api/cover?path=png-ruim.pkg", ""), 404)
 
-	w := do(handleAPICover, "GET", "/api/cover?path=azul.pkg&w=20&h=18", "")
+	w := do(s.handleAPICover, "GET", "/api/cover?path=azul.pkg&w=20&h=18", "")
 	expectStatus(t, w, 200)
 	if w.Body.Len() != 20*18*4 || w.Header().Get("Content-Length") != "1440" {
 		t.Fatalf("tamanho %d, Content-Length %q", w.Body.Len(), w.Header().Get("Content-Length"))
@@ -190,29 +181,28 @@ func TestHandleAPICover(t *testing.T) {
 		t.Errorf("primeiro pixel = %v, esperado azul RGBA", b[:4])
 	}
 
-	w = do(handleAPICover, "GET", "/api/cover?path=azul.pkg", "")
+	w = do(s.handleAPICover, "GET", "/api/cover?path=azul.pkg", "")
 	if w.Body.Len() != coverDefaultSize*coverDefaultSize*4 {
 		t.Errorf("sem w/h deveria usar %d; veio %d bytes", coverDefaultSize, w.Body.Len())
 	}
 }
 
 func TestHandleAPICoverUsaCacheEInvalidaPorMtime(t *testing.T) {
-	resetCoverCache(t)
-	t.Cleanup(func() { resetCoverCache(t) })
+	s := newTestServer(t)
 	root := makeRoot(t, map[string][]byte{
 		"j.pkg": game("J", testpkg.PNG(2, 2, color.NRGBA{255, 0, 0, 255})),
 	})
-	setCfg(t, config{Root: root})
+	s.setCfg(t, config.Config{Root: root})
 	p := filepath.Join(root, "j.pkg")
 	mtime := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	os.Chtimes(p, mtime, mtime)
 
-	first := do(handleAPICover, "GET", "/api/cover?path=j.pkg&w=16&h=16", "").Body.Bytes()
+	first := do(s.handleAPICover, "GET", "/api/cover?path=j.pkg&w=16&h=16", "").Body.Bytes()
 
 	// Troca o PKG por um verde mas devolve o mesmo mtime: tem que vir do cache.
 	os.WriteFile(p, game("J", testpkg.PNG(2, 2, color.NRGBA{0, 255, 0, 255})), 0644)
 	os.Chtimes(p, mtime, mtime)
-	cached := do(handleAPICover, "GET", "/api/cover?path=j.pkg&w=16&h=16", "").Body.Bytes()
+	cached := do(s.handleAPICover, "GET", "/api/cover?path=j.pkg&w=16&h=16", "").Body.Bytes()
 	if cached[0] != first[0] || cached[1] != first[1] {
 		t.Errorf("com o mesmo mtime deveria vir do cache")
 	}
@@ -220,7 +210,7 @@ func TestHandleAPICoverUsaCacheEInvalidaPorMtime(t *testing.T) {
 	// Mtime novo: reconverte e sai verde.
 	later := mtime.Add(time.Hour)
 	os.Chtimes(p, later, later)
-	fresh := do(handleAPICover, "GET", "/api/cover?path=j.pkg&w=16&h=16", "").Body.Bytes()
+	fresh := do(s.handleAPICover, "GET", "/api/cover?path=j.pkg&w=16&h=16", "").Body.Bytes()
 	if fresh[0] != 0 || fresh[1] != 255 {
 		t.Errorf("com mtime novo deveria reconverter; primeiro pixel %v", fresh[:4])
 	}

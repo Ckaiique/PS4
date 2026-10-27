@@ -1,7 +1,7 @@
 // Categoria e descricao dos itens de /api/games. A categoria padrao sai da
 // primeira pasta do id; um meta.json opcional na pasta raiz pode sobrescrever
 // categoria e/ou descricao por id. O arquivo e relido quando o mtime muda.
-package main
+package server
 
 import (
 	"encoding/json"
@@ -19,12 +19,13 @@ type metaEntry struct {
 	Description *string `json:"description"`
 }
 
-var (
-	metaMu    sync.Mutex
-	metaPath  string               // caminho do meta.json carregado
-	metaMtime time.Time            // mtime da ultima leitura
-	metaData  map[string]metaEntry // conteudo parseado (nil se nao ha)
-)
+// metaCache guarda o ultimo meta.json lido.
+type metaCache struct {
+	mu    sync.Mutex
+	path  string               // caminho do meta.json carregado
+	mtime time.Time            // mtime da ultima leitura
+	data  map[string]metaEntry // conteudo parseado (nil se nao ha)
+}
 
 // defaultCategory decide a categoria pela primeira pasta do id.
 func defaultCategory(id string) string {
@@ -43,37 +44,37 @@ func defaultCategory(id string) string {
 	return "PS4"
 }
 
-// loadMeta devolve o meta.json da raiz, relendo so se o mtime mudou. Arquivo
+// load devolve o meta.json da raiz, relendo so se o mtime mudou. Arquivo
 // ausente ou invalido vira mapa vazio; o erro e logado uma vez por mudanca.
-func loadMeta(root string) map[string]metaEntry {
+func (m *metaCache) load(root string) map[string]metaEntry {
 	p := filepath.Join(root, "meta.json")
 
-	metaMu.Lock()
-	defer metaMu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
 
 	info, err := os.Stat(p)
 	if err != nil {
-		metaPath, metaMtime, metaData = p, time.Time{}, nil
+		m.path, m.mtime, m.data = p, time.Time{}, nil
 		return nil
 	}
-	if p == metaPath && info.ModTime().Equal(metaMtime) {
-		return metaData
+	if p == m.path && info.ModTime().Equal(m.mtime) {
+		return m.data
 	}
 
-	metaPath, metaMtime, metaData = p, info.ModTime(), nil
+	m.path, m.mtime, m.data = p, info.ModTime(), nil
 	buf, err := os.ReadFile(p)
 	if err != nil {
 		log.Printf("meta.json: nao consegui ler %s (%v), ignorando", p, err)
 		return nil
 	}
-	var m map[string]metaEntry
-	if err := json.Unmarshal(buf, &m); err != nil {
+	var data map[string]metaEntry
+	if err := json.Unmarshal(buf, &data); err != nil {
 		log.Printf("meta.json invalido em %s (%v), ignorando", p, err)
 		return nil
 	}
-	metaData = m
-	log.Printf("meta.json carregado: %d entradas", len(m))
-	return metaData
+	m.data = data
+	log.Printf("meta.json carregado: %d entradas", len(data))
+	return m.data
 }
 
 // applyMeta preenche categoria e descricao do item, com override do meta.json.
