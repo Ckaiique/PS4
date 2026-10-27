@@ -1,0 +1,9 @@
+# Binarios gerados por go build
+*.exe
+*.exe~
+
+# Configuracao local de cada maquina (pasta, IP do PS4)
+config.json
+
+# Saida de cobertura dos testes
+coverage.out
