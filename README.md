@@ -59,6 +59,25 @@ go test -coverpkg=./... -coverprofile=c.out ./... ; go tool cover -html=c.out
 Os testes nao precisam de PS4 nem de arquivos reais: usam PKGs sinteticos
 (`internal/testpkg`), um BinLoader falso local e servidores HTTP de teste.
 
+## Pasta dos jogos (`Games/`)
+
+Organizacao sugerida para a pasta dos jogos (aqui, `Games/` ao lado do
+projeto, fora do git; aponte para ela na configuracao):
+
+```
+Games/
+  _loja/        a propria KST - Loja         -> aba Utilitarios
+  ps4/          jogos de PS4                 -> aba PS4
+  emuladores/   Dolphin, PS4SX2, RPCS3...    -> aba Emuladores
+  utilitarios/  RPI, PS4-Xplorer...          -> aba Utilitarios
+  roms/         ROMs e BIOS dos emuladores (nao sao .pkg: nao aparecem na
+                loja, so em /_arquivos para baixar)
+  meta.json     descricoes que aparecem na interface
+```
+
+Basta soltar o `.pkg` na pasta certa: o servidor rele a pasta a cada pedido,
+sem reiniciar.
+
 ## Categorias e descricoes
 
 A categoria sai da primeira pasta do `.pkg`: `ferramentas/`, `apps/`,

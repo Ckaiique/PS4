@@ -7,3 +7,6 @@ config.json
 # Saida de cobertura dos testes
 coverage.out
 c.out
+
+# Pasta dos jogos (PKGs e ROMs): conteudo local, nao vai para o git
+Games/
