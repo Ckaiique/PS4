@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KST Loja</title>
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="/_ui/app.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true">
+  <div class="backdrop-art" id="backdropArt"></div>
+  <div class="backdrop-grid"></div>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="/" aria-label="KST Loja">
+    <span class="brand-mark">K</span>
+    <span class="brand-text"><b>KST</b> Loja<small>servidor de PKGs</small></span>
+  </a>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Categorias"></nav>
+
+  <label class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="search" type="search" placeholder="Buscar jogo" autocomplete="off" aria-label="Buscar jogo">
+    <kbd>/</kbd>
+  </label>
+
+  <div class="topbar-right">
+    <button class="status" id="status" type="button" title="Status do PS4">
+      <span class="status-dot"></span><span class="status-text" id="statusText">PS4</span>
+    </button>
+    <a class="icon-btn" href="/_arquivos" title="Arquivos da pasta">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    </a>
+    <button class="icon-btn" id="openSettings" type="button" title="Configurações">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero" id="hero" hidden>
+    <div class="hero-art">
+      <div class="cover" id="heroCover"></div>
+    </div>
+    <div class="hero-info">
+      <span class="chip" id="heroCat"></span>
+      <h1 id="heroName"></h1>
+      <dl class="hero-meta">
+        <div><dt>Tamanho</dt><dd id="heroSize"></dd></div>
+        <div><dt>Tipo</dt><dd id="heroType"></dd></div>
+        <div><dt>Content ID</dt><dd id="heroCid" class="mono"></dd></div>
+      </dl>
+      <p class="hero-desc" id="heroDesc"></p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" id="installBtn" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>
+          <span>Instalar no PS4</span>
+        </button>
+        <a class="btn btn-ghost" id="downloadBtn" download>Baixar .pkg</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="lib-head">
+    <h2>Biblioteca <span class="count" id="count"></span></h2>
+    <label class="sort">
+      <span>Ordenar</span>
+      <select id="sort">
+        <option value="name">Nome (A–Z)</option>
+        <option value="big">Maior primeiro</option>
+        <option value="small">Menor primeiro</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="grid" id="grid" role="listbox" aria-label="Jogos"></div>
+  <div class="empty" id="empty" hidden></div>
+</main>
+
+<aside class="dock" id="dock" hidden aria-label="Downloads">
+  <header class="dock-head">
+    <span>Downloads <span class="count" id="dockCount"></span></span>
+    <button class="icon-btn small" id="dockToggle" type="button" title="Recolher">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+  </header>
+  <div class="dock-list" id="dockList"></div>
+</aside>
+
+<dialog class="modal" id="settings">
+  <form method="dialog" class="modal-body" id="settingsForm">
+    <h2>Configurações</h2>
+    <label class="field">
+      <span>Pasta dos jogos (.pkg)</span>
+      <input id="cfgRoot" required placeholder="D:\ps4\games">
+    </label>
+    <label class="field">
+      <span>IP do PS4</span>
+      <input id="cfgPS4" placeholder="192.168.0.84" inputmode="decimal">
+    </label>
+    <p class="hint" id="cfgServer"></p>
+    <div class="modal-msg" id="cfgMsg" hidden></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" type="button" id="probeBtn">Testar BinLoader</button>
+      <span class="spacer"></span>
+      <button class="btn btn-ghost" type="button" id="closeSettings">Fechar</button>
+      <button class="btn btn-primary" type="submit" id="saveBtn">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="/_ui/app.js"></script>
+</body>
+</html>

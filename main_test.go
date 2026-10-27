@@ -272,9 +272,16 @@ func TestHandleFilesListagem(t *testing.T) {
 		t.Errorf("esperava 1 botao Instalar (so no .PKG); veio %d", n)
 	}
 
+	// Subpasta da raiz: o "../" leva para /_arquivos ("/" agora e a interface).
 	w = do(handleFiles, "GET", "/apasta/", "")
 	expectStatus(t, w, 200)
-	expectBody(t, w, `href="../"`, "R&amp;D.txt")
+	expectBody(t, w, `href="/_arquivos"`, "R&amp;D.txt", `href="/"`)
+
+	// Mais fundo, "../" volta uma pasta normalmente.
+	os.MkdirAll(filepath.Join(root, "apasta", "funda"), 0755)
+	w = do(handleFiles, "GET", "/apasta/funda/", "")
+	expectStatus(t, w, 200)
+	expectBody(t, w, `href="../"`)
 }
 
 func TestHandleFilesArquivoERedirecionamentos(t *testing.T) {
@@ -401,7 +408,13 @@ func TestNewMuxRotas(t *testing.T) {
 		{"GET", "/api/cover?path=j.pkg&w=16&h=16", "", 200, ""},
 		{"POST", "/api/install", `{"id":"j.pkg"}`, 200, `"ok":true`},
 		{"GET", "/j.pkg", "", 200, ""},
-		{"GET", "/", "", 200, "j.pkg"},
+		{"GET", "/", "", 200, "<title>KST Loja</title>"},
+		{"GET", "/_ui/app.js", "", 200, "/api/games"},
+		{"GET", "/_ui/app.css", "", 200, "--accent"},
+		{"GET", "/_arquivos", "", 200, "j.pkg"},
+		{"GET", "/api/status", "", 200, `"configured":true`},
+		{"GET", "/api/transfers", "", 200, "["},
+		{"GET", "/api/probe", "", 405, "POST"},
 	}
 	for _, c := range cases {
 		var r *http.Request

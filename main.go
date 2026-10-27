@@ -1,7 +1,8 @@
 // Servidor de arquivos para transferir arquivos do PC para o PS4.
 //
 // Tudo se configura pela web (pasta dos jogos, IP do PS4, porta do RPI):
-// basta rodar o exe e abrir http://localhost:8080/
+// basta rodar o exe e abrir http://localhost:8080/ (interface em web/,
+// ver ui.go; a listagem de arquivos antiga fica em /_arquivos).
 //
 // Com o PS4 configurado, a listagem ganha um botao "Instalar" nos .pkg.
 // Dois caminhos coexistem:
@@ -285,15 +286,20 @@ func listDir(w http.ResponseWriter, c config, urlPath, localDir string) error {
 		html.EscapeString(urlPath), css, html.EscapeString(urlPath))
 
 	if c.PS4IP != "" {
-		fmt.Fprintf(w, `<div class="sub">PS4 %s — instalacao via BinLoader do GoldHEN (sem app aberto no console) · <a href="/_config">configuracao</a></div>`,
+		fmt.Fprintf(w, `<div class="sub"><a href="/">&larr; loja</a> · PS4 %s — instalacao via BinLoader do GoldHEN (sem app aberto no console) · <a href="/_config">configuracao</a></div>`,
 			html.EscapeString(c.PS4IP))
 	} else {
-		fmt.Fprint(w, `<div class="sub">IP do PS4 nao configurado — somente download · <a href="/_config">configurar</a></div>`)
+		fmt.Fprint(w, `<div class="sub"><a href="/">&larr; loja</a> · IP do PS4 nao configurado — somente download · <a href="/_config">configurar</a></div>`)
 	}
 
 	fmt.Fprint(w, "<ul>")
 	if urlPath != "/" {
-		fmt.Fprint(w, `<li><a href="../" class="d">../</a></li>`)
+		// A listagem da raiz mora em /_arquivos ("/" e a interface nova).
+		up := "../"
+		if path.Dir(strings.TrimSuffix(urlPath, "/")) == "/" {
+			up = "/_arquivos"
+		}
+		fmt.Fprintf(w, `<li><a href="%s" class="d">../</a></li>`, up)
 	}
 	for _, e := range entries {
 		name := e.Name()
@@ -500,11 +506,18 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 	}
 
 	log.Printf("200 %s (%s)", r.URL.Path, humanSize(info.Size()))
+	// Downloads de .pkg entram no painel de transferencias da interface.
+	if r.Method == http.MethodGet && strings.EqualFold(filepath.Ext(local), ".pkg") {
+		if rel, err := filepath.Rel(c.Root, local); err == nil {
+			t := trackTransfer(filepath.ToSlash(rel), local, clientIP(r), info.Size())
+			w = countingWriter{w, t}
+		}
+	}
 	http.ServeFile(w, r, local)
 }
 
 // newMux registra todas as rotas.
-func newMux() *http.ServeMux {
+func newMux() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/_config", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
@@ -521,8 +534,13 @@ func newMux() *http.ServeMux {
 	mux.HandleFunc("/api/icon", handleAPIIcon)
 	mux.HandleFunc("/api/cover", handleAPICover)
 	mux.HandleFunc("/api/install", handleAPIInstall)
-	mux.HandleFunc("/", handleFiles)
-	return mux
+	mux.HandleFunc("/api/status", handleAPIStatus)
+	mux.HandleFunc("/api/transfers", handleAPITransfers)
+	mux.HandleFunc("/api/probe", handleAPIProbe)
+	mux.Handle("/_ui/", handleUIAsset())
+	mux.HandleFunc("/_arquivos", handleFilesRoot)
+	mux.HandleFunc("/", handleRoot)
+	return withSeen(mux)
 }
 
 func main() {

@@ -31,9 +31,10 @@ var payloadBin []byte
 // devem ser gravados. Mesma marca usada pelo DPI.
 var patchMarker = []byte{0xB4, 0xB4, 0xB4, 0xB4, 0xB4, 0xB4}
 
-// Portas em que o BinLoader pode estar escutando. 9090 e o default do
+// DefaultBinLoaderPorts sao as portas em que o BinLoader pode estar
+// escutando, na ordem testada. 9090 e o default do
 // GoldHEN; 9021 e 9020 cobrem versoes antigas e MiraLoader.
-var binLoaderPorts = []int{9090, 9021, 9020}
+var DefaultBinLoaderPorts = []int{9090, 9021, 9020}
 
 // PkgInfo descreve um pacote para o payload. Todos os campos vem do proprio
 // PKG, menos a URL (que depende de onde o fileserver vai expor o arquivo).
@@ -186,7 +187,7 @@ func patchPayload(ip string, port uint16) ([]byte, error) {
 // sendPayload tenta conectar numa das portas de BinLoader e manda o payload
 // inteiro de uma vez.
 func sendPayload(cfg Config, data []byte) error {
-	ports := binLoaderPorts
+	ports := DefaultBinLoaderPorts
 	if cfg.BinLoaderPort != 0 {
 		ports = []int{cfg.BinLoaderPort}
 	}
