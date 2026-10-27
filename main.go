@@ -85,7 +85,7 @@ func humanSize(n int64) string {
 		div *= unit
 		exp++
 	}
-	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMG"[exp])
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGT"[exp])
 }
 
 func localIPs() []string {
@@ -449,7 +449,7 @@ func handleInstallV2(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	if err := installer.Install(cfg); err != nil {
+	if err := installPkg(cfg); err != nil {
 		msg := fmt.Sprintf("Falha ao instalar:\n%v\n\nLog:\n%s", err, logBuf.String())
 		http.Error(w, msg, http.StatusBadGateway)
 		log.Printf("install v2 ERRO %s: %v", req.Path, err)
@@ -503,6 +503,28 @@ func handleFiles(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, local)
 }
 
+// newMux registra todas as rotas.
+func newMux() *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/_config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			handleConfigSave(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		configPage(w)
+	})
+	mux.HandleFunc("/_test", handleTest)
+	mux.HandleFunc("/_install", handleInstall)
+	mux.HandleFunc("/_install_v2", handleInstallV2)
+	mux.HandleFunc("/api/games", handleAPIGames)
+	mux.HandleFunc("/api/icon", handleAPIIcon)
+	mux.HandleFunc("/api/cover", handleAPICover)
+	mux.HandleFunc("/api/install", handleAPIInstall)
+	mux.HandleFunc("/", handleFiles)
+	return mux
+}
+
 func main() {
 	port := flag.Int("port", 8080, "porta deste servidor")
 	flag.Parse()
@@ -516,23 +538,6 @@ func main() {
 
 	cfg = config{RPIPort: 12801}
 	loadCfg()
-
-	http.HandleFunc("/_config", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			handleConfigSave(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		configPage(w)
-	})
-	http.HandleFunc("/_test", handleTest)
-	http.HandleFunc("/_install", handleInstall)
-	http.HandleFunc("/_install_v2", handleInstallV2)
-	http.HandleFunc("/api/games", handleAPIGames)
-	http.HandleFunc("/api/icon", handleAPIIcon)
-	http.HandleFunc("/api/cover", handleAPICover)
-	http.HandleFunc("/api/install", handleAPIInstall)
-	http.HandleFunc("/", handleFiles)
 
 	c := getCfg()
 	log.Printf("config: %s", cfgPath)
@@ -548,7 +553,7 @@ func main() {
 	for _, ip := range localIPs() {
 		log.Printf("  ou pela rede: http://%s:%d/", ip, *port)
 	}
-	if err := http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", *port), nil); err != nil {
+	if err := http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", *port), newMux()); err != nil {
 		log.Fatal(err)
 	}
 }

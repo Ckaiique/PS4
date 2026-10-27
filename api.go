@@ -19,6 +19,10 @@ import (
 	"ps4fileserver/installer"
 )
 
+// installPkg e o installer.Install; os testes trocam por um falso para nao
+// precisar de PS4 na rede.
+var installPkg = installer.Install
+
 // gameEntry e o que o app PS4 recebe por item da lista.
 type gameEntry struct {
 	ID        string `json:"id"`         // path relativo (identifica o PKG na API)
@@ -177,7 +181,7 @@ func handleAPIInstall(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	if err := installer.Install(cfg); err != nil {
+	if err := installPkg(cfg); err != nil {
 		log.Printf("api/install ERRO %s: %v", req.ID, err)
 		writeJSON(w, http.StatusBadGateway, map[string]any{
 			"ok":    false,

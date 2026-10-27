@@ -12,8 +12,10 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -21,32 +23,47 @@ import (
 	"ps4fileserver/installer"
 )
 
+// install e o installer.Install; os testes trocam por um falso.
+var install = installer.Install
+
 func main() {
-	ps4 := flag.String("ps4", "", "IP do PS4")
-	pc := flag.String("pc", "", "IP deste PC na mesma rede")
-	url := flag.String("url", "", "URL direta do PKG (ex. http://PC:8080/foo.pkg)")
-	name := flag.String("name", "KST - Alvo", "nome exibido na notificacao")
-	cid := flag.String("cid", "IV0000-KSTT00001_00-ALVODETESTE00000", "content id (36 chars)")
-	pkgType := flag.String("type", "PS4GD", "BGFT content type")
-	pkgFile := flag.String("file", "", "opcional: caminho local do .pkg so para medir tamanho (ignora -size se vier)")
-	size := flag.Int64("size", 0, "tamanho do PKG em bytes")
-	flag.Parse()
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// run faz o trabalho do main, sem encerrar o processo: devolve o erro.
+func run(args []string, out io.Writer) error {
+	fs := flag.NewFlagSet("installer-smoke", flag.ContinueOnError)
+	fs.SetOutput(out)
+	ps4 := fs.String("ps4", "", "IP do PS4")
+	pc := fs.String("pc", "", "IP deste PC na mesma rede")
+	url := fs.String("url", "", "URL direta do PKG (ex. http://PC:8080/foo.pkg)")
+	name := fs.String("name", "KST - Alvo", "nome exibido na notificacao")
+	cid := fs.String("cid", "IV0000-KSTT00001_00-ALVODETESTE00000", "content id (36 chars)")
+	pkgType := fs.String("type", "PS4GD", "BGFT content type")
+	pkgFile := fs.String("file", "", "opcional: caminho local do .pkg so para medir tamanho (ignora -size se vier)")
+	size := fs.Int64("size", 0, "tamanho do PKG em bytes")
+	binLoader := fs.Int("binloader", 0, "porta do BinLoader (0 = tenta 9090, 9021 e 9020)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 
 	if *pkgFile != "" {
 		info, err := os.Stat(*pkgFile)
 		if err != nil {
-			log.Fatalf("nao conseguiu abrir %s: %v", *pkgFile, err)
+			return fmt.Errorf("nao conseguiu abrir %s: %w", *pkgFile, err)
 		}
 		if !info.Mode().IsRegular() {
-			log.Fatalf("%s nao e arquivo regular", *pkgFile)
+			return fmt.Errorf("%s nao e arquivo regular", *pkgFile)
 		}
 		*size = info.Size()
-		fmt.Printf("tamanho medido em %s: %d bytes\n", filepath.Base(*pkgFile), *size)
+		fmt.Fprintf(out, "tamanho medido em %s: %d bytes\n", filepath.Base(*pkgFile), *size)
 	}
 
 	if *ps4 == "" || *pc == "" || *url == "" || *size == 0 {
-		flag.Usage()
-		log.Fatal("faltam -ps4, -pc, -url e tamanho (via -size ou -file)")
+		fs.Usage()
+		return errors.New("faltam -ps4, -pc, -url e tamanho (via -size ou -file)")
 	}
 
 	cfg := installer.Config{
@@ -59,11 +76,13 @@ func main() {
 			PkgType:      *pkgType,
 			PackageSize:  *size,
 		},
-		Log: func(s string) { fmt.Println("[installer]", s) },
+		BinLoaderPort: *binLoader,
+		Log:           func(s string) { fmt.Fprintln(out, "[installer]", s) },
 	}
 
-	if err := installer.Install(cfg); err != nil {
-		log.Fatalf("falhou: %v", err)
+	if err := install(cfg); err != nil {
+		return fmt.Errorf("falhou: %w", err)
 	}
-	fmt.Println("ok — comando enviado. Confira a notificacao de instalacao no PS4.")
+	fmt.Fprintln(out, "ok — comando enviado. Confira a notificacao de instalacao no PS4.")
+	return nil
 }
