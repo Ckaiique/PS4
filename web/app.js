@@ -299,6 +299,16 @@ async function pollStatus() {
     ? 'O PS4 ainda não falou com este servidor (abra a KST Loja no console ou instale algo)'
     : text;
   updateInstallButton();
+
+  // Botao "Destravar": so aparece quando o host do exploit esta no ar
+  // (porta livre). Aponta para a pagina do jailbreak no navegador do PS4.
+  const destrava = $('destravaBtn');
+  if (s && s.host_url) {
+    destrava.href = s.host_url;
+    destrava.hidden = false;
+  } else {
+    destrava.hidden = true;
+  }
   return s;
 }
 

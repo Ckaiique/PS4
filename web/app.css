@@ -121,6 +121,17 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 }
 
 .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.btn-destrava {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 40px; padding: 0 16px; border-radius: 10px; cursor: pointer;
+  font: 700 15px var(--font-head); letter-spacing: 0.4px; text-decoration: none;
+  color: #04050c; background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 8px 24px -8px rgba(56, 214, 255, 0.8);
+  transition: box-shadow 0.2s, transform 0.15s;
+}
+.btn-destrava svg { width: 18px; height: 18px; }
+.btn-destrava:hover { box-shadow: 0 12px 32px -6px rgba(56, 214, 255, 0.95); }
+.btn-destrava:active { transform: scale(0.97); }
 .status {
   display: flex; align-items: center; gap: 8px;
   height: 40px; padding: 0 14px; border-radius: 10px; cursor: pointer;
@@ -397,3 +408,4 @@ html.ps4 .card::after { display: none; }
 html.ps4 .card:hover,
 html.ps4 .card:focus-visible { transform: none; box-shadow: 0 0 0 2px var(--accent); }
 html.ps4 .card[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent); }
+html.ps4 .btn-destrava, html.ps4 .btn-destrava:hover { box-shadow: none; }

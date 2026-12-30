@@ -48,13 +48,13 @@ func freePort(t *testing.T) int {
 
 func TestStartHost(t *testing.T) {
 	dir := t.TempDir()
-	if startHost(dir, freePort(t)) {
+	if startHost(dir, freePort(t), 0) {
 		t.Errorf("sem index.html nao deveria subir")
 	}
 
 	os.WriteFile(filepath.Join(dir, "index.html"), []byte("<h1>host</h1>"), 0644)
 	port := freePort(t)
-	if !startHost(dir, port) {
+	if !startHost(dir, port, 0) {
 		t.Fatalf("deveria subir na porta %d", port)
 	}
 	resp, err := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/")
@@ -68,7 +68,7 @@ func TestStartHost(t *testing.T) {
 	}
 
 	// Mesma porta de novo: ocupada, segue sem o host.
-	if startHost(dir, port) {
+	if startHost(dir, port, 0) {
 		t.Errorf("porta ocupada nao deveria subir")
 	}
 }

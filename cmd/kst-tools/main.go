@@ -43,7 +43,7 @@ func main() {
 		if dir == "" {
 			dir = findHostDir(exeDir)
 		}
-		if startHost(dir, *hostPort) {
+		if startHost(dir, *hostPort, *port) {
 			srv.SetHostPort(*hostPort)
 		}
 	}
@@ -83,7 +83,8 @@ func findHostDir(exeDir string) string {
 
 // startHost sobe o host do exploit em background. Se a porta estiver ocupada
 // (outro servidor na 80) ou o site nao existir, avisa e segue so com a loja.
-func startHost(dir string, port int) bool {
+// storePort vai para o Handler montar o botao "Voltar para a Loja".
+func startHost(dir string, port, storePort int) bool {
 	if _, err := os.Stat(filepath.Join(dir, "index.html")); err != nil {
 		log.Printf("host do exploit DESLIGADO: nao achei %s (use -host-dir)", filepath.Join(dir, "index.html"))
 		return false
@@ -98,7 +99,7 @@ func startHost(dir string, port int) bool {
 		log.Printf("  no navegador do PS4: http://%s%s/", ip, portSuffix(port))
 	}
 	go func() {
-		if err := http.Serve(ln, exploithost.Handler(dir)); err != nil {
+		if err := http.Serve(ln, exploithost.Handler(dir, storePort)); err != nil {
 			log.Printf("host do exploit parou: %v", err)
 		}
 	}()

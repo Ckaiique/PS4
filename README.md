@@ -135,6 +135,31 @@ permite ajustar categoria e descrição por arquivo:
 
 ---
 
+## Acessar pela loja (sem digitar endereços)
+
+Depois que o programa está rodando, você faz **quase tudo pela loja**, sem ficar
+digitando URL no PS4:
+
+- **Abrir a loja** (de qualquer aparelho na mesma rede — PS4, celular, notebook):
+  `http://<IP-do-PC>:8080` (ex.: `http://192.168.0.65:8080`). O endereço certo aparece
+  no terminal quando o programa inicia.
+- **Destravar (jailbreak) com um toque:** quando o host do exploit está no ar (porta 80
+  livre), aparece o botão **Destravar** no topo da loja. Ele leva o navegador do PS4
+  direto pra página do jailbreak — **você não digita o endereço da destrava**.
+- **Voltar pra lista:** na página da destrava tem um botão **← Voltar para a Loja**. Ou
+  seja: entra pela loja, destrava, e volta pra lista de jogos **sem digitar nada**.
+- **Arquivos da pasta:** o ícone de pasta no topo abre uma lista simples pra baixar
+  qualquer arquivo (útil pras ROMs dos emuladores, que não são `.pkg`).
+
+> **Modo PS4 automático:** o navegador do console é fraco, então a loja detecta o PS4 e
+> liga sozinha uma versão **leve** (sem desfoque nem animações pesadas), pra ficar
+> fluida. No PC continua a versão completa. Pra ver o modo leve no PC, use `?ps4` no fim
+> do endereço; pra forçar o normal, `?pc`.
+
+> O botão **Destravar** só aparece onde o host do exploit subiu. Se a **porta 80 estiver
+> ocupada** por outro programa, o host não sobe e o botão fica escondido — rode o KST
+> Tools num aparelho com a porta 80 livre (o cenário de deixar ligado no quarto).
+
 ## Estrutura do projeto
 
 ```
