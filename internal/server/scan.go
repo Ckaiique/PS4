@@ -5,18 +5,21 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"kst-tools/internal/installer"
 )
 
-// Portas probadas por IP: BinLoader (GoldHEN) + Remote PKG Installer.
-var ps4ScanPorts = append(append([]int{}, installer.DefaultBinLoaderPorts...), 12800, 12801)
+// Portas probadas por IP: FTP do GoldHEN (quase sempre aberto, bom sinal) +
+// BinLoader (GoldHEN) + Remote PKG Installer.
+var ps4ScanPorts = append(append([]int{2121}, installer.DefaultBinLoaderPorts...), 12800, 12801)
 
 type ps4Found struct {
 	IP    string `json:"ip"`
@@ -32,7 +35,7 @@ type ps4ScanResp struct {
 // handleAPIScanPS4 varre o /24 e devolve a lista. GET; sem corpo.
 func (s *Server) handleAPIScanPS4(w http.ResponseWriter, r *http.Request) {
 	// Teto conservador para o scan nao travar a UI por muito tempo.
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
 	targets, self := localSubnetTargets()
@@ -42,7 +45,7 @@ func (s *Server) handleAPIScanPS4(w http.ResponseWriter, r *http.Request) {
 		mu    sync.Mutex
 		found = map[string][]int{}
 	)
-	sem := make(chan struct{}, 64)
+	sem := make(chan struct{}, 256)
 	var wg sync.WaitGroup
 
 	for _, ip := range targets {
@@ -55,7 +58,7 @@ func (s *Server) handleAPIScanPS4(w http.ResponseWriter, r *http.Request) {
 				if ctx.Err() != nil {
 					return
 				}
-				d := net.Dialer{Timeout: 400 * time.Millisecond}
+				d := net.Dialer{Timeout: 300 * time.Millisecond}
 				conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(ip, strconv.Itoa(p)))
 				if err != nil {
 					return
@@ -88,18 +91,43 @@ func (s *Server) handleAPIScanPS4(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// localSubnetTargets devolve todos os IPs do /24 das interfaces IPv4 UP
+// localSubnetTargets devolve os IPs do /24 das interfaces IPv4 UP
 // (nao-loopback), e o conjunto dos IPs do proprio PC para excluir depois.
 // So varre interfaces cuja mascara e >= /24, para o scan nao explodir num
-// /16 ou menor.
+// /16 ou menor. A rede que alcanca a internet (rota padrao) vem PRIMEIRO,
+// porque e onde o PS4 quase sempre esta — assim ele e achado em segundos
+// mesmo com varias placas de rede (virtuais, VPN) no PC.
 func localSubnetTargets() (targets []string, self map[string]bool) {
 	self = map[string]bool{}
 	seen := map[string]bool{}
+
+	// Prefixo /24 da interface de saida: a rede a varrer primeiro.
+	priority := ""
+	if ob := net.ParseIP(outboundIP("8.8.8.8")); ob != nil {
+		if o4 := ob.To4(); o4 != nil {
+			priority = fmt.Sprintf("%d.%d.%d.", o4[0], o4[1], o4[2])
+		}
+	}
 
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return nil, self
 	}
+
+	// Enfileira os 254 hosts do /24 que contem este IP, sem repetir.
+	expand := func(ip4 net.IP, out *[]string) {
+		self[ip4.String()] = true
+		for i := 1; i <= 254; i++ {
+			t := net.IPv4(ip4[0], ip4[1], ip4[2], byte(i)).String()
+			if seen[t] {
+				continue
+			}
+			seen[t] = true
+			*out = append(*out, t)
+		}
+	}
+
+	var pri, rest []string
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
@@ -121,18 +149,18 @@ func localSubnetTargets() (targets []string, self map[string]bool) {
 			if bits != 32 || ones < 24 {
 				continue
 			}
-			self[ip4.String()] = true
-			// Varre os 254 hosts do /24 que contem este IP (os ultimos
-			// 8 bits variam; os 24 primeiros vem do proprio IP).
-			for i := 1; i <= 254; i++ {
-				t := net.IPv4(ip4[0], ip4[1], ip4[2], byte(i)).String()
-				if seen[t] {
-					continue
-				}
-				seen[t] = true
-				targets = append(targets, t)
+			// Faixa CGNAT 100.64.0.0/10 (Tailscale e afins): nao e rede de
+			// casa, so faz o scan perder tempo. Marca como "proprio" e pula.
+			if ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
+				self[ip4.String()] = true
+				continue
+			}
+			if priority != "" && strings.HasPrefix(ip4.String(), priority) {
+				expand(ip4, &pri)
+			} else {
+				expand(ip4, &rest)
 			}
 		}
 	}
-	return targets, self
+	return append(pri, rest...), self
 }

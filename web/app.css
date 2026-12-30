@@ -363,3 +363,37 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ============================================================
+   MODO PS4 (classe .ps4 no <html>, ligada pelo index.html)
+   O navegador do console nao aguenta desfoque, sombras grandes,
+   brilhos e animacoes. Aqui tudo isso e desligado para a interface
+   ficar fluida. A aparencia muda pouco; o que sai e o que pesa.
+   ============================================================ */
+
+/* Nada de animacao nem transicao: estado muda na hora. */
+html.ps4 *, html.ps4 *::before, html.ps4 *::after {
+  animation: none !important; transition: none !important;
+}
+
+/* O maior vilao: a capa desfocada em tela cheia (blur 70px). Fora. */
+html.ps4 .backdrop-art { display: none !important; }
+
+/* backdrop-filter (desfoque do que esta atras) e caríssimo no PS4. */
+html.ps4 .topbar,
+html.ps4 .card-badge,
+html.ps4 .dock { backdrop-filter: none; }
+html.ps4 .modal::backdrop { backdrop-filter: none; background: rgba(3, 4, 10, 0.85); }
+
+/* Paineis solidos: translucido obriga o navegador a misturar com o fundo. */
+html.ps4 { --panel: #11131f; }
+html.ps4 .topbar { background: #080a12; }
+html.ps4 .dock { background: #0d0f1c; }
+
+/* Card: sem levantar/escalar no hover, sem brilho atravessando, sem sombra
+   grande. So uma borda clara marca o selecionado/apontado. */
+html.ps4 .card { box-shadow: 0 0 0 1px var(--line); }
+html.ps4 .card::after { display: none; }
+html.ps4 .card:hover,
+html.ps4 .card:focus-visible { transform: none; box-shadow: 0 0 0 2px var(--accent); }
+html.ps4 .card[aria-selected="true"] { box-shadow: 0 0 0 2px var(--accent); }

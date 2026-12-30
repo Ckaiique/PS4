@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>KST Tools</title>
 <meta name="color-scheme" content="dark">
+<script>
+/* O navegador do PS4 (WebKit antigo) trava com desfoque e animacoes. Quando e
+   ele, liga a UI leve (classe "ps4"). Use ?pc na URL para forcar a UI normal. */
+(function(){var s=location.search;if(s.indexOf("pc")<0&&(/PlayStation|PS4/i.test(navigator.userAgent)||s.indexOf("ps4")>-1))document.documentElement.className+=" ps4";})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
@@ -109,6 +114,7 @@
       </div>
       <datalist id="ps4List"></datalist>
       <p class="hint" id="ps4ScanMsg" hidden></p>
+      <p class="hint">O <b>GoldHEN precisa estar ativo</b> no PS4 (é ele que abre o BinLoader). Vê o IP do console em <b>Ajustes → Rede → Ver estado da ligação</b>.</p>
     </label>
     <p class="hint" id="cfgServer"></p>
     <p class="hint" id="cfgHost"></p>
