@@ -42,9 +42,10 @@ type Server struct {
 	probePorts   []int
 	probeTimeout time.Duration
 
-	covers coverCache
-	meta   metaCache
-	xfers  transfers
+	covers  coverCache
+	pkgInfo pkgInfoCache
+	meta    metaCache
+	xfers   transfers
 
 	seenMu  sync.Mutex
 	ps4Seen time.Time // ultima requisicao vinda do IP do PS4
@@ -60,6 +61,7 @@ func New(cfg *config.Store, port int, web fs.FS) *Server {
 		probePorts:   installer.DefaultBinLoaderPorts,
 		probeTimeout: 1500 * time.Millisecond,
 		covers:       coverCache{max: coverCacheMax},
+		pkgInfo:      pkgInfoCache{max: pkgCacheMax},
 	}
 	s.xfers.now = func() time.Time { return s.now() }
 	return s
@@ -83,6 +85,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/status", s.handleAPIStatus)
 	mux.HandleFunc("/api/transfers", s.handleAPITransfers)
 	mux.HandleFunc("/api/probe", s.handleAPIProbe)
+	mux.HandleFunc("/api/scan-ps4", s.handleAPIScanPS4)
+	mux.HandleFunc("/api/browse", s.handleAPIBrowse)
+	mux.HandleFunc("/api/folder-icon", s.handleAPIFolderIcon)
 	mux.Handle("/_ui/", s.handleUIAsset())
 	mux.HandleFunc("/_arquivos", s.handleFilesRoot)
 	mux.HandleFunc("/", s.handleRoot)

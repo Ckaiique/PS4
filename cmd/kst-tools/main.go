@@ -62,6 +62,9 @@ func main() {
 	for _, ip := range server.LocalIPs() {
 		log.Printf("  ou pela rede: http://%s:%d/", ip, *port)
 	}
+	// Anuncia na LAN para o app do PS4 descobrir IP e porta sem config
+	// manual (ver beacon.go).
+	startBeacon(*port)
 	if err := http.ListenAndServe(fmt.Sprintf("0.0.0.0:%d", *port), srv.Handler()); err != nil {
 		log.Fatal(err)
 	}

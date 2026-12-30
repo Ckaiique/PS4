@@ -102,7 +102,13 @@
     </label>
     <label class="field">
       <span>IP do PS4</span>
-      <input id="cfgPS4" placeholder="192.168.0.84" inputmode="decimal">
+      <div class="field-row">
+        <input id="cfgPS4" placeholder="192.168.0.84" inputmode="decimal"
+               list="ps4List" autocomplete="off">
+        <button type="button" id="scanPS4Btn" class="btn btn-ghost btn-sm">Procurar</button>
+      </div>
+      <datalist id="ps4List"></datalist>
+      <p class="hint" id="ps4ScanMsg" hidden></p>
     </label>
     <p class="hint" id="cfgServer"></p>
     <p class="hint" id="cfgHost"></p>

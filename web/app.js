@@ -313,6 +313,8 @@ function openSettings() {
   const s = state.status || {};
   $('cfgRoot').value = s.root || '';
   $('cfgPS4').value = s.ps4_ip || '';
+  // Dispara o scan no fundo pra ja mostrar os IPs quando o modal abrir.
+  scanPS4(true);
   const hint = $('cfgServer');
   hint.replaceChildren();
   if (s.server_url) {
@@ -346,6 +348,44 @@ async function saveSettings(ev) {
     await loadGames();
   } catch (e) {
     setMsg(e.message, 'bad');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Procura PS4s na LAN. Com auto=true, nao sobrescreve o IP ja digitado;
+// so preenche se o campo estiver vazio e houver exatamente um resultado.
+async function scanPS4(auto) {
+  const btn = $('scanPS4Btn');
+  const msg = $('ps4ScanMsg');
+  const list = $('ps4List');
+  btn.disabled = true;
+  msg.hidden = false;
+  msg.className = 'hint';
+  msg.textContent = 'Procurando PS4 na rede…';
+  try {
+    const r = await api('/api/scan-ps4');
+    list.replaceChildren();
+    const found = r.found || [];
+    for (const f of found) {
+      const label = f.ports && f.ports.length
+        ? `BinLoader/RPI na porta ${f.ports[0]}`
+        : 'PS4 candidato';
+      list.append(h('option', { value: f.ip, text: label }));
+    }
+    if (found.length === 0) {
+      msg.textContent = `Nenhum PS4 encontrado (varri ${r.scanned} IPs em ${(r.elapsed_ms/1000).toFixed(1)}s). Digite o IP manualmente.`;
+    } else {
+      msg.className = 'hint ok';
+      msg.textContent = `${found.length} PS4${found.length>1?'s':''} na rede. Clique no campo pra escolher.`;
+      const cur = $('cfgPS4').value.trim();
+      if (auto && !cur && found.length === 1) {
+        $('cfgPS4').value = found[0].ip;
+      }
+    }
+  } catch (e) {
+    msg.className = 'hint bad';
+    msg.textContent = 'Erro no scan: ' + e.message;
   } finally {
     btn.disabled = false;
   }
@@ -413,6 +453,7 @@ function init() {
   $('status').addEventListener('click', openSettings);
   $('settingsForm').addEventListener('submit', saveSettings);
   $('probeBtn').addEventListener('click', probe);
+  $('scanPS4Btn').addEventListener('click', () => scanPS4(false));
   $('closeSettings').addEventListener('click', () => $('settings').close());
   $('dockToggle').addEventListener('click', () => $('dock').classList.toggle('collapsed'));
   document.addEventListener('keydown', onKey);

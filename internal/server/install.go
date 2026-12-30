@@ -62,7 +62,7 @@ func (s *Server) pkgURL(pcIP, rel string) string {
 // startInstall le o PKG e manda o PS4 instalar pelo BinLoader. Em sucesso a
 // instalacao segue em background no console.
 func (s *Server) startInstall(c config.Config, local, rel string, logf func(string)) (installer.PkgInfo, *httpError) {
-	info, err := installer.ReadPkgInfo(local)
+	info, err := s.pkgInfo.get(local)
 	if err != nil {
 		return info, &httpError{http.StatusInternalServerError, "falha lendo PKG: " + err.Error()}
 	}

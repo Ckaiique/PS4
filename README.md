@@ -1,108 +1,205 @@
-# KST Tools
+# KST Tools — Loja de jogos + Host de exploit pro PS4
 
-Um programa so no PC para tudo que o PS4 precisa dele:
+Um programa **só** que roda no seu PC (ou num aparelho ligado na sua rede) e faz
+**duas coisas** pro seu PS4 já desbloqueado:
 
-| porta  | o que e                                                              |
-|--------|----------------------------------------------------------------------|
-| `80`   | **host do exploit** (site em `exploit/`, vindo do GamerHack): o navegador do PS4 abre `http://<IP do PC>/` para o jailbreak |
-| `8080` | **loja**: interface web, a API do app **KST - Loja**, os downloads dos `.pkg` e a instalacao pelo BinLoader do GoldHEN |
+1. **Hospeda o jailbreak** — o navegador do PS4 abre o seu PC e refaz o desbloqueio,
+   **sem depender da internet** nem do site original.
+2. **É uma loja de jogos** — você solta os `.pkg` numa pasta, abre a loja no navegador
+   e, num clique, o jogo é **instalado direto no PS4 pela rede** — **sem SSD, sem pen
+   drive, sem ficar copiando arquivo**.
 
-## Usar
+![A loja do KST Tools, com o botão "Instalar no PS4"](docs/prints/loja.jpg)
 
-```powershell
-.\build.ps1             # testes + executaveis em bin\
-.\bin\kst-tools.exe     # sobe as duas portas
-```
+> ⚠️ **Uso pessoal e local.** Isto foi feito pra usar **em casa, na sua própria rede,
+> no seu próprio console**, que é seu e já foi desbloqueado via GoldHEN. **Nada sai pra
+> internet**: os jogos ficam só no seu computador e só o seu PS4, na sua rede, enxerga a
+> loja. Este projeto **não** distribui jogos nem incentiva pirataria — ele só organiza e
+> instala o que **já é seu**. Os exploits têm seus autores originais (veja **Créditos**).
 
-Flags: `-port` (loja, padrao 8080), `-host-port` (exploit, padrao 80; `0`
-desliga) e `-host-dir` (pasta do site; padrao `exploit/` ao lado de `bin/`).
-Se a porta 80 estiver ocupada, a loja sobe mesmo assim e o log avisa.
+---
 
-Na primeira vez, configure na interface da loja (botao de engrenagem) a pasta
-dos jogos e o IP do PS4. A config fica em `bin\config.json`, ao lado do exe.
+## O objetivo (por que isso existe)
 
-## Estrutura
+Instalar jogo no PS4 desbloqueado normalmente dá trabalho: ou você **copia pra um
+SSD/pen drive** e fica passando de um lado pro outro, ou depende de **app e internet**.
+E o jailbreak por navegador geralmente precisa **acessar um site na internet** toda vez.
 
-```
-cmd/
-  kst-tools/         main: flags, config, sobe a loja e o host do exploit
-  installer-smoke/   ferramenta de linha de comando para testar a instalacao
-internal/
-  config/            config.json (carregar, salvar, normalizar)
-  exploithost/       serve exploit/ sem redirecionar (regras do AppCache)
-  installer/         leitor de PKG/param.sfo e o payload do BinLoader
-  server/            a loja: servidor HTTP (rotas no comentario de server.go)
-  testpkg/           monta PKGs falsos para os testes
-web/                 interface da loja (index.html, app.css, app.js), no exe
-exploit/             site do host do exploit (GamerHack): 505, 672, 900...
-bin/                 executaveis e config.json (fora do git)
-Games/               pasta dos jogos (fora do git, ver abaixo)
-```
+O KST Tools resolve os dois de uma vez, **tudo dentro da sua casa**:
 
-Dentro de `internal/server`, um arquivo por assunto:
+- Os jogos ficam numa **pasta no PC**. Você abre a loja, acha o jogo pela capa e clica
+  **Instalar no PS4**. Ele vai pela **rede Wi-Fi**, direto — sem SSD.
+- O desbloqueio também fica **no seu PC**. O PS4 abre o navegador no seu endereço e
+  pronto. Rápido e offline.
 
-| arquivo        | o que faz                                                  |
-|----------------|------------------------------------------------------------|
-| `server.go`    | `Server`, `New` e a tabela de rotas                        |
-| `games.go`     | `/api/games` e `/api/icon` (catalogo)                      |
-| `cover.go`     | `/api/cover`: capa redimensionada em RGBA cru, com cache   |
-| `meta.go`      | categoria pela pasta e o `meta.json` opcional              |
-| `install.go`   | instalacao (BinLoader e Remote PKG Installer legado)       |
-| `files.go`     | download dos arquivos e listagem de pastas                 |
-| `transfers.go` | progresso dos downloads do PS4 (`/api/transfers`)          |
-| `status.go`    | `/api/status`, `/api/probe` e o "PS4 visto por ultimo"     |
-| `settings.go`  | salvar config e o teste do Remote PKG Installer            |
-| `pages.go`     | HTML da interface antiga (`/_config`, `/_arquivos`)        |
-| `ui.go`        | serve a interface nova                                     |
-| `respond.go`   | respostas JSON/texto com `Content-Length`                  |
-| `netutil.go`   | IPs locais e IP do cliente                                 |
+### Deixar sempre ligado (o seu cenário)
 
-## Testes
+A ideia é deixar o programa rodando num aparelho que fica ligado (um PC num canto, por
+exemplo **no quarto**) e, de **qualquer outro lugar da casa** (a sala, por exemplo),
+abrir a loja pelo navegador do celular, do notebook ou do próprio PS4 — todos na mesma
+rede. O programa ainda **se anuncia sozinho na rede** (um "beacon"), então o PS4 acha o
+endereço sem você digitar nada.
 
-```powershell
-go test ./...                                   # tudo
-go test -cover ./...                            # com cobertura por pacote
-go test -coverpkg=./... -coverprofile=c.out ./... ; go tool cover -html=c.out
-```
+---
 
-Os testes nao precisam de PS4 nem de arquivos reais: usam PKGs sinteticos
-(`internal/testpkg`), um BinLoader falso local e servidores HTTP de teste.
+## O que ele faz (duas portas, um programa só)
 
-## Host do exploit
+| Porta  | O que é |
+|--------|---------|
+| `80`   | **Host do exploit** — serve o site do jailbreak (conteúdo do GamerHack, na pasta `exploit/`). O navegador do PS4 abre `http://<IP-do-PC>/` e refaz o desbloqueio. |
+| `8080` | **A loja** — a interface web, a lista de jogos, os downloads dos `.pkg` e a **instalação pelo BinLoader do GoldHEN**. |
 
-`exploit/` e o site do [GamerHack](https://github.com/GamerHack/GamerHack.github.io).
-Para atualizar, troque o conteudo da pasta; nao precisa recompilar. O
-`internal/exploithost` segue as regras do AppCache do PS4: nunca redireciona
-(pasta serve o `index.html` dela direto) e entrega os `.manifest` sem cache e
-com `\` trocado por `/`.
+**GoldHEN incluído no host:** `2.4b19.3` ·
+**Firmwares:** `5.05` `6.72` `7.XX` `8.XX` `9.XX` `10.XX` `11.XX` `12.XX` `13.XX` `14.00` `14.02`
 
-## Pasta dos jogos (`Games/`)
+---
 
-Organizacao sugerida para a pasta dos jogos (aqui, `Games/` ao lado do
-projeto, fora do git; aponte para ela na configuracao):
+## Como instala sem SSD (o pulo do gato)
+
+A instalação é feita pelo **BinLoader do GoldHEN** (uma porta que o GoldHEN deixa aberta
+no PS4). Na prática:
+
+- Você **não precisa** abrir nenhum app de instalação no console — nem o "Remote Package
+  Installer". A loja fala direto com o GoldHEN.
+- O PS4 **baixa o `.pkg` do seu PC pela rede** e instala sozinho.
+- Você acompanha o **progresso** na própria loja.
+
+Pra isso funcionar, a loja só precisa saber o **IP do PS4** (tem um botão **Procurar**
+que acha ele na rede) e a **pasta dos jogos**:
+
+![Tela de configurações: pasta dos jogos, IP do PS4 e teste do BinLoader](docs/prints/configuracoes.jpg)
+
+---
+
+## A biblioteca de jogos
+
+Qualquer pessoa da casa pode **soltar um `.pkg` na pasta** e ele já aparece na loja, com
+capa, tamanho e categoria (PS4, Emuladores, Utilitários). Não precisa reiniciar nada — a
+loja relê a pasta a cada abertura.
+
+![A biblioteca com vários jogos e capas](docs/prints/biblioteca.jpg)
+
+### Onde colocar cada coisa
+
+A pasta dos jogos (fora do git — é conteúdo **seu**, local) fica organizada assim:
 
 ```
 Games/
-  _loja/        a propria KST - Loja         -> aba Utilitarios
   ps4/          jogos de PS4                 -> aba PS4
   emuladores/   Dolphin, PS4SX2, RPCS3...    -> aba Emuladores
-  utilitarios/  RPI, PS4-Xplorer...          -> aba Utilitarios
-  roms/         ROMs e BIOS dos emuladores (nao sao .pkg: nao aparecem na
-                loja, so em /_arquivos para baixar)
-  meta.json     descricoes que aparecem na interface
+  utilitarios/  RPI, PS4-Xplorer...          -> aba Utilitários
+  _loja/        a própria loja em .pkg       -> aba Utilitários
+  roms/         ROMs e BIOS dos emuladores   (não são .pkg: não aparecem na
+                loja, só na tela de arquivos pra baixar)
+  meta.json     descrições que aparecem na interface
 ```
 
-Basta soltar o `.pkg` na pasta certa: o servidor rele a pasta a cada pedido,
-sem reiniciar.
-
-## Categorias e descricoes
-
-A categoria sai da primeira pasta do `.pkg`: `ferramentas/`, `apps/`,
-`_loja/` viram **Utilitarios**; `emuladores/` vira **Emuladores**; o resto,
-**PS4**. Um `meta.json` na pasta dos jogos sobrescreve por arquivo:
+A **categoria** sai da primeira pasta do `.pkg`. Um `meta.json` na pasta dos jogos
+permite ajustar categoria e descrição por arquivo:
 
 ```json
 {
   "jogos/Meu Jogo.pkg": { "category": "PS4", "description": "Texto livre" }
 }
 ```
+
+---
+
+## Como usar
+
+1. **Compilar o programa** (gera o `.exe` dentro de `bin/`):
+
+   ```powershell
+   .\build.ps1
+   ```
+
+2. **Rodar**:
+
+   ```powershell
+   .\bin\kst-tools.exe
+   ```
+
+   Ele sobe as duas portas e mostra no terminal os endereços (ex.: `http://192.168.0.65:8080/`).
+
+3. **Abrir a loja** no navegador (do próprio PC ou de outro aparelho da rede) e, na
+   primeira vez, clicar na **engrenagem** pra apontar a **pasta dos jogos** e o **IP do
+   PS4** (botão **Procurar** acha sozinho). A config fica em `bin/config.json`.
+
+4. **Soltar os `.pkg`** na pasta certa (ex.: `Games/ps4/`).
+
+5. No PS4, com o **GoldHEN ativo**, escolher o jogo na loja e clicar **Instalar no PS4**.
+
+> **Flags** (opcionais): `-port` (loja, padrão 8080), `-host-port` (exploit, padrão 80;
+> use `0` pra desligar) e `-host-dir` (pasta do site do exploit). Se a porta 80 estiver
+> ocupada, a loja sobe mesmo assim e o log avisa.
+
+---
+
+## Estrutura do projeto
+
+```
+cmd/
+  kst-tools/         programa principal: flags, config, sobe a loja e o host; beacon de rede
+  installer-smoke/   ferramenta de linha de comando pra testar a instalação
+internal/
+  config/            config.json (carregar, salvar, normalizar)
+  exploithost/       serve exploit/ sem redirecionar (regras do AppCache do PS4)
+  installer/         leitor de PKG/param.sfo e o payload do BinLoader
+  server/            a loja: servidor HTTP (um arquivo por assunto)
+  testpkg/           monta PKGs falsos pros testes
+web/                 interface da loja (vai dentro do exe)
+exploit/             site do host do exploit (GamerHack): 505, 672, g2all...
+bin/                 executável e config.json (fora do git)
+Games/               seus jogos (fora do git)
+docs/prints/         as imagens deste README
+```
+
+Dentro de `internal/server`, cada arquivo cuida de um assunto (catálogo, capas,
+instalação, downloads, progresso, status, configurações, etc.). Os nomes são
+autoexplicativos; a tabela de rotas está no topo do `server.go`.
+
+### Testes
+
+```powershell
+go test ./...            # tudo
+go test -cover ./...     # com cobertura por pacote
+```
+
+Os testes **não precisam de PS4** nem de arquivos reais: usam PKGs sintéticos, um
+BinLoader falso local e servidores HTTP de teste.
+
+---
+
+## Atualizar o host do exploit
+
+O conteúdo da pasta `exploit/` vem do [GamerHack](https://github.com/GamerHack/GamerHack.github.io).
+Pra atualizar, basta **trocar o conteúdo da pasta** — o programa serve direto do disco,
+**não precisa recompilar**. O host segue as regras do AppCache do PS4: **nunca
+redireciona** (serve o `index.html` da pasta direto) e entrega os `.manifest` sem cache
+e com `\` trocado por `/`.
+
+---
+
+## Créditos
+
+Este projeto **não criou** os exploits — ele apenas **organiza e hospeda localmente**.
+Todo o mérito e os direitos são dos autores originais:
+
+- **GamerHack** ([@GamerHack93](https://twitter.com/GamerHack93)) — o host de exploits
+  do PS4 (pasta `exploit/`). Repositório: <https://github.com/GamerHack/GamerHack.github.io>
+- **GoldHEN** — SiSTR0 e colaboradores (o CFW/payload que libera o homebrew e o
+  BinLoader usado na instalação): <https://github.com/GoldHEN/GoldHEN>
+- **PSFree** — exploit de WebKit (a "porta de entrada" pelo navegador).
+- **Lapse** — exploit de kernel (o que de fato libera o acesso ao sistema).
+- **WobKot** — exploit de WebKit pras firmwares mais novas.
+- E a **toda a cena de PS4** (devs, pesquisadores e testadores) que torna isso possível.
+
+Se algum autor quiser ajuste de crédito ou remoção de algo, é só abrir uma *issue*.
+
+---
+
+## Aviso
+
+Mexer no console é por sua conta e risco. Use **apenas no seu próprio aparelho** e na
+**sua própria rede**. Este repositório é a ferramenta (código) para uso **pessoal e
+local** — ele **não** inclui jogos. Os `.pkg` são seus e ficam só com você.

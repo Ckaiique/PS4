@@ -13,8 +13,6 @@ import (
 	"os"
 	"strconv"
 	"sync"
-
-	"kst-tools/internal/installer"
 )
 
 const (
@@ -92,7 +90,7 @@ func (s *Server) handleAPICover(w http.ResponseWriter, r *http.Request) {
 	key := coverKey{path: local, mtime: info.ModTime().UnixNano(), w: dw, h: dh}
 	buf, ok := s.covers.get(key)
 	if !ok {
-		pkg, err := installer.ReadPkgInfo(local)
+		pkg, err := s.pkgInfo.get(local)
 		if err != nil {
 			writeText(w, http.StatusNotFound, "nao li o PKG: "+err.Error())
 			return

@@ -50,32 +50,40 @@ func (s *Server) handleAPIGames(w http.ResponseWriter, r *http.Request) {
 	meta := s.meta.load(c.Root)
 	entries := make([]gameEntry, 0, len(pkgs))
 	for _, p := range pkgs {
-		info, err := installer.ReadPkgInfo(p)
-		if err != nil {
-			// Pula PKGs ilegiveis em vez de derrubar a lista inteira.
-			log.Printf("api/games: pulando %s (%v)", p, err)
-			continue
-		}
 		rel, _ := filepath.Rel(c.Root, p) // p veio do Walk em c.Root
 		id := filepath.ToSlash(rel)
-		e := gameEntry{
-			ID:        id,
-			Name:      info.FriendlyName,
-			ContentID: info.ContentID,
-			PkgType:   info.PkgType,
-			Size:      info.PackageSize,
+		if e := s.buildGameEntry(p, id, meta); e != nil {
+			entries = append(entries, *e)
 		}
-		if len(info.IconData) > 0 {
-			e.IconURL = "/api/icon?path=" + url.QueryEscape(id)
-		}
-		applyMeta(&e, meta)
-		entries = append(entries, e)
 	}
 
 	sort.Slice(entries, func(i, j int) bool {
 		return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
 	})
 	writeJSON(w, http.StatusOK, entries)
+}
+
+// buildGameEntry le o PKG local e devolve a entrada ja preenchida com
+// metadados (nome, size, categoria, descricao do meta.json). Devolve nil
+// se o PKG nao for legivel. Compartilhado por /api/games e /api/browse.
+func (s *Server) buildGameEntry(local, id string, meta map[string]metaEntry) *gameEntry {
+	info, err := s.pkgInfo.get(local)
+	if err != nil {
+		log.Printf("buildGameEntry: pulando %s (%v)", local, err)
+		return nil
+	}
+	e := gameEntry{
+		ID:        id,
+		Name:      info.FriendlyName,
+		ContentID: info.ContentID,
+		PkgType:   info.PkgType,
+		Size:      info.PackageSize,
+	}
+	if len(info.IconData) > 0 {
+		e.IconURL = "/api/icon?path=" + url.QueryEscape(id)
+	}
+	applyMeta(&e, meta)
+	return &e
 }
 
 // handleAPIIcon devolve o icon0.png embutido no PKG apontado por ?path=.
@@ -101,7 +109,7 @@ func (s *Server) pkgFromQuery(r *http.Request) (installer.PkgInfo, *httpError) {
 	if herr != nil {
 		return info, herr
 	}
-	info, err := installer.ReadPkgInfo(local)
+	info, err := s.pkgInfo.get(local)
 	if err != nil {
 		return info, &httpError{http.StatusNotFound, "nao li o PKG: " + err.Error()}
 	}
