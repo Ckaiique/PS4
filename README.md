@@ -44,12 +44,19 @@ endereço sem você digitar nada.
 
 ## O que ele faz (duas portas, um programa só)
 
-| Porta  | O que é |
-|--------|---------|
-| `80`   | **Host do exploit** — serve o site do jailbreak (conteúdo do GamerHack, na pasta `exploit/`). O navegador do PS4 abre `http://<IP-do-PC>/` e refaz o desbloqueio. |
-| `8080` | **A loja** — a interface web, a lista de jogos, os downloads dos `.pkg` e a **instalação pelo BinLoader do GoldHEN**. |
+Tudo roda numa porta só, a **8080**:
 
-**GoldHEN incluído no host:** `2.4b19.3` ·
+| Endereço | O que é |
+|----------|---------|
+| `http://<IP-do-PC>:8080/` | **A loja** — interface web, lista de jogos, downloads dos `.pkg` e a **instalação pelo BinLoader do GoldHEN**. |
+| `http://<IP-do-PC>:8080/destrava/` | **A destrava (jailbreak)** — o site do GamerHack (pasta `exploit/`). Dá pra chegar nele pelo botão **Destravar** no topo da loja, sem digitar. |
+
+> **Opcional:** o programa também pode servir a destrava na **porta 80 crua**
+> (`http://<IP-do-PC>/`, o endereço "pelado" clássico do PS4). Isso é só um extra — se a
+> porta 80 estiver ocupada por outro programa, **não tem problema**: a destrava continua
+> funcionando em `/destrava/` na 8080. Para ligar o extra, veja as flags em *Como usar*.
+
+**GoldHEN incluído:** `2.4b19.3` ·
 **Firmwares:** `5.05` `6.72` `7.XX` `8.XX` `9.XX` `10.XX` `11.XX` `12.XX` `13.XX` `14.00` `14.02`
 
 ---
@@ -143,9 +150,10 @@ digitando URL no PS4:
 - **Abrir a loja** (de qualquer aparelho na mesma rede — PS4, celular, notebook):
   `http://<IP-do-PC>:8080` (ex.: `http://192.168.0.65:8080`). O endereço certo aparece
   no terminal quando o programa inicia.
-- **Destravar (jailbreak) com um toque:** quando o host do exploit está no ar (porta 80
-  livre), aparece o botão **Destravar** no topo da loja. Ele leva o navegador do PS4
-  direto pra página do jailbreak — **você não digita o endereço da destrava**.
+- **Destravar (jailbreak) com um toque:** o botão **Destravar** no topo da loja leva o
+  navegador do PS4 direto pra página do jailbreak (`/destrava/`) — **sem digitar o
+  endereço**. Como fica na mesma porta da loja (8080), funciona **mesmo que a porta 80
+  esteja ocupada** por outro programa.
 - **Voltar pra lista:** na página da destrava tem um botão **← Voltar para a Loja**. Ou
   seja: entra pela loja, destrava, e volta pra lista de jogos **sem digitar nada**.
 - **Arquivos da pasta:** o ícone de pasta no topo abre uma lista simples pra baixar
@@ -156,9 +164,9 @@ digitando URL no PS4:
 > fluida. No PC continua a versão completa. Pra ver o modo leve no PC, use `?ps4` no fim
 > do endereço; pra forçar o normal, `?pc`.
 
-> O botão **Destravar** só aparece onde o host do exploit subiu. Se a **porta 80 estiver
-> ocupada** por outro programa, o host não sobe e o botão fica escondido — rode o KST
-> Tools num aparelho com a porta 80 livre (o cenário de deixar ligado no quarto).
+> O botão **Destravar** aparece sempre que a pasta `exploit/` existe (ela vem no
+> projeto). Não depende da porta 80 — a destrava mora em `/destrava/`, na mesma porta da
+> loja.
 
 ## Estrutura do projeto
 

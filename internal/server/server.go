@@ -23,18 +23,22 @@ package server
 import (
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"kst-tools/internal/config"
+	"kst-tools/internal/exploithost"
 	"kst-tools/internal/installer"
 )
 
 type Server struct {
-	cfg      *config.Store
-	port     int   // porta deste servidor, para montar as URLs que o PS4 baixa
-	hostPort int   // porta do host do exploit (0 = desligado); so informativo
-	web      fs.FS // index.html, app.css, app.js
+	cfg        *config.Store
+	port       int    // porta deste servidor, para montar as URLs que o PS4 baixa
+	hostPort   int    // porta do host do exploit na 80 (0 = desligado); so informativo
+	exploitDir string // pasta do site da destrava, servida em /destrava/ (vazio = sem destrava)
+	web        fs.FS  // index.html, app.css, app.js
 
 	// Dependencias externas; os testes trocam.
 	install      func(installer.Config) error
@@ -71,6 +75,21 @@ func New(cfg *config.Store, port int, web fs.FS) *Server {
 // interface mostrar o endereco.
 func (s *Server) SetHostPort(port int) { s.hostPort = port }
 
+// SetExploitDir liga a rota /destrava/ servindo o site da destrava desta pasta,
+// no mesmo servidor da loja. Assim a destrava funciona na porta da loja (8080),
+// sem depender da porta 80. So liga se a pasta tiver um index.html.
+func (s *Server) SetExploitDir(dir string) {
+	if dir == "" {
+		return
+	}
+	if _, err := os.Stat(filepath.Join(dir, "index.html")); err == nil {
+		s.exploitDir = dir
+	}
+}
+
+// temDestrava diz se a rota /destrava/ esta disponivel.
+func (s *Server) temDestrava() bool { return s.exploitDir != "" }
+
 // Handler devolve todas as rotas, ja com o registro de contato do PS4.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -90,6 +109,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/folder-icon", s.handleAPIFolderIcon)
 	mux.Handle("/_ui/", s.handleUIAsset())
 	mux.HandleFunc("/_arquivos", s.handleFilesRoot)
+	// A destrava (site do exploit) servida aqui mesmo, em /destrava/, para
+	// nao depender da porta 80. O StripPrefix faz o exploithost ver os
+	// caminhos como se estivesse na raiz; a porta da loja vai no botao
+	// "Voltar para a Loja" que ele injeta na pagina inicial.
+	if s.temDestrava() {
+		mux.Handle("/destrava/", http.StripPrefix("/destrava", exploithost.Handler(s.exploitDir, s.port)))
+	}
 	mux.HandleFunc("/", s.handleRoot)
 	return s.withSeen(mux)
 }

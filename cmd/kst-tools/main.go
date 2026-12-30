@@ -38,11 +38,19 @@ func main() {
 	cfg := config.Open(filepath.Join(exeDir, "config.json"))
 	srv := server.New(cfg, *port, web.FS)
 
+	// Pasta do site da destrava (exploit). Ela e servida SEMPRE pela loja em
+	// /destrava/ (porta 8080) — assim a destrava funciona mesmo se a porta 80
+	// estiver ocupada por outro programa.
+	dir := *hostDir
+	if dir == "" {
+		dir = findHostDir(exeDir)
+	}
+	srv.SetExploitDir(dir)
+
+	// Opcional: alem de /destrava/, tambem servir a destrava na porta 80 crua
+	// (endereco "pelado", o padrao classico do PS4). Se a 80 estiver ocupada,
+	// avisa e segue — a loja ja tem a destrava em /destrava/.
 	if *hostPort > 0 {
-		dir := *hostDir
-		if dir == "" {
-			dir = findHostDir(exeDir)
-		}
 		if startHost(dir, *hostPort, *port) {
 			srv.SetHostPort(*hostPort)
 		}

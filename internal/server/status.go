@@ -31,12 +31,13 @@ type statusResp struct {
 	RPIPort    int     `json:"rpi_port"`     // so para a tela de config nao perder o valor ao salvar
 	PS4SeenAgo float64 `json:"ps4_seen_ago"` // segundos; -1 se nunca
 	ServerURL  string  `json:"server_url"`   // como o PS4 enxerga este servidor
-	HostURL    string  `json:"host_url"`     // host do exploit para o navegador do PS4; "" se desligado
+	HostURL    string  `json:"host_url"`     // host do exploit na porta 80; "" se desligado
+	Destrava   bool    `json:"destrava"`     // true quando a rota /destrava/ esta disponivel
 }
 
 func (s *Server) handleAPIStatus(w http.ResponseWriter, r *http.Request) {
 	c := s.cfg.Get()
-	st := statusResp{Configured: c.Root != "", Root: c.Root, PS4IP: c.PS4IP, RPIPort: c.RPIPort, PS4SeenAgo: -1}
+	st := statusResp{Configured: c.Root != "", Root: c.Root, PS4IP: c.PS4IP, RPIPort: c.RPIPort, PS4SeenAgo: -1, Destrava: s.temDestrava()}
 
 	s.seenMu.Lock()
 	if !s.ps4Seen.IsZero() {

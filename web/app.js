@@ -300,11 +300,11 @@ async function pollStatus() {
     : text;
   updateInstallButton();
 
-  // Botao "Destravar": so aparece quando o host do exploit esta no ar
-  // (porta livre). Aponta para a pagina do jailbreak no navegador do PS4.
+  // Botao "Destravar": leva o navegador do PS4 para a pagina do jailbreak,
+  // servida pela propria loja em /destrava/ (mesma porta, sem digitar URL).
   const destrava = $('destravaBtn');
-  if (s && s.host_url) {
-    destrava.href = s.host_url;
+  if (s && s.destrava) {
+    destrava.href = '/destrava/';
     destrava.hidden = false;
   } else {
     destrava.hidden = true;
@@ -332,10 +332,14 @@ function openSettings() {
   }
   const host = $('cfgHost');
   host.replaceChildren();
-  if (s.host_url) {
-    host.append('Jailbreak: no navegador do PS4, abra ', h('b', { text: s.host_url }), '.');
+  if (s.destrava) {
+    host.append('Destrava: use o botão ', h('b', { text: 'Destravar' }), ' no topo, ou abra ',
+      h('b', { text: (s.server_url || '') + '/destrava/' }), ' no navegador do PS4.');
+    if (s.host_url) {
+      host.append(' (Também na porta 80: ', h('b', { text: s.host_url }), '.)');
+    }
   } else if (s.configured !== undefined) {
-    host.append('Host do exploit desligado (porta 80 ocupada ou pasta exploit/ ausente; veja o log).');
+    host.append('Destrava indisponível: pasta exploit/ não encontrada (veja o log).');
   }
   setMsg('');
   $('settings').showModal();
